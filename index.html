@@ -68,6 +68,14 @@
     <div id="allEntriesTab" class="tab-content">
       <div class="card">
         <h2>📜 Submitted Entries</h2>
+
+        <div class="form-group" style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+          <label for="identitySelect" style="margin-bottom: 8px; color: var(--pl-neon);">👤 Select your name to enable Head-to-Head:</label>
+          <select id="identitySelect">
+            <option value="">-- Who are you? --</option>
+          </select>
+        </div>
+
         <p id="lockStatus" style="color: var(--pl-neon); font-weight: bold; margin-bottom: 1rem;"></p>
         <div id="entriesList" class="entries-list">
           <!-- Populated by JS -->
