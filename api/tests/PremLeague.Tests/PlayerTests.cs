@@ -36,7 +36,7 @@ public sealed class PlayerTests
 
         var photo = new PlayerPhoto("https://example.test/h.jpg", 250, 300, "A. Snapper", "CC BY 4.0",
             "https://example.test/File:h.jpg");
-        var photos = new PlayerPhotos(new Dictionary<int, PlayerPhoto> { [223094] = photo });
+        var photos = new PlayerPhotos(code => code == 223094 ? photo : null);
 
         var player = Assert.Single(await new FantasyPremierLeagueClient(http, photos).GetPlayersAsync(default));
 
@@ -45,14 +45,18 @@ public sealed class PlayerTests
     }
 
     [Fact]
-    public void The_pictures_that_ship_can_all_be_credited_and_can_be_switched_off()
+    public void Each_source_gives_the_pictures_it_says_and_anything_else_gives_none()
     {
-        var haaland = PlayerPhotos.Load(enabled: true).Find(223094);
+        var official = PlayerPhotos.Load("official").Find(223094)!;
+        Assert.EndsWith("/223094.png", official.Url);
+        Assert.Null(official.Author);
 
-        Assert.NotNull(haaland);
-        Assert.StartsWith("https://", haaland.Url);
-        Assert.NotEmpty(haaland.Author);
-        Assert.NotEmpty(haaland.License);
-        Assert.Null(PlayerPhotos.Load(enabled: false).Find(223094));
+        var wikimedia = PlayerPhotos.Load("wikimedia").Find(223094)!;
+        Assert.StartsWith("https://", wikimedia.Url);
+        Assert.NotEmpty(wikimedia.Author!);
+        Assert.NotEmpty(wikimedia.License!);
+
+        Assert.Null(PlayerPhotos.Load("off").Find(223094));
+        Assert.Null(PlayerPhotos.Load("false").Find(223094));
     }
 }
