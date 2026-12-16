@@ -31,6 +31,7 @@ bucket after each import. **That is the production branch**, so local changes ar
 | `GET /api/players` | Player stats and pictures for this season, cached for 30 minutes |
 | `GET /api/history/table?season=2003` | Final table for a past season, back to 1992-93 |
 | `GET /api/history/head-to-head?first=…&second=…` | Past meetings of two clubs |
+| `GET /api/badges` | Club crests (`?competition=PD` for another league), cached for a day |
 | `POST /api/auth/register` | Sign up with `email` and `password` |
 | `POST /api/auth/login` | Returns an `accessToken`; send it as `Authorization: Bearer <token>` |
 | `GET /api/me`, `PUT /api/me` | Your profile; set your `displayName` |
@@ -54,6 +55,11 @@ none. The list lives in `src/PremLeague.Api/Football/player-photos.json`; rebuil
 window with `node scripts/update-player-photos.mjs`.
 
 To turn pictures off, set the environment variable `PlayerPhotos=false` and restart.
+
+## Club badges
+
+`/api/badges` passes on the crest addresses from football-data.org. Crests are the clubs' trademarks.
+To turn them off, set the environment variable `ClubBadges=false` and restart.
 
 ## Test it
 
