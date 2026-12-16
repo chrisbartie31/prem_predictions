@@ -9,7 +9,7 @@ public interface IFixtureSource
 }
 
 /// <summary>Reads Premier League fixtures and results from football-data.org (v4).</summary>
-public class FootballDataClient(HttpClient http) : IFixtureSource
+public class FootballDataClient(HttpClient http) : IFixtureSource, IStandingsSource
 {
     public async Task<IReadOnlyList<Match>> GetSeasonAsync(CancellationToken ct)
     {
@@ -33,10 +33,27 @@ public class FootballDataClient(HttpClient http) : IFixtureSource
             .ToList();
     }
 
+    public async Task<IReadOnlyList<Standing>> GetTableAsync(CancellationToken ct)
+    {
+        var response = await http.GetFromJsonAsync<StandingsResponse>("competitions/PL/standings", ct)
+            ?? throw new InvalidOperationException("football-data.org returned an empty response.");
+
+        return response.Standings
+            .Single(s => s.Type == "TOTAL") // the others are home-only and away-only
+            .Table
+            .Select(r => new Standing(r.Position, r.Team.Name!, r.Team.ShortName ?? r.Team.Name!,
+                r.PlayedGames, r.Won, r.Draw, r.Lost, r.GoalDifference, r.Points))
+            .ToList();
+    }
+
     private record MatchesResponse(List<ApiMatch> Matches);
+    private record StandingsResponse(List<ApiStandings> Standings);
+    private record ApiStandings(string Type, List<ApiRow> Table);
+    private record ApiRow(int Position, ApiTeam Team, int PlayedGames, int Won, int Draw, int Lost,
+        int GoalDifference, int Points);
     private record ApiMatch(int Id, DateTimeOffset UtcDate, string Status, int? Matchday,
         ApiTeam HomeTeam, ApiTeam AwayTeam, ApiScore Score);
-    private record ApiTeam(string? Name);
+    private record ApiTeam(string? Name, string? ShortName = null);
     private record ApiScore(ApiGoals FullTime);
     private record ApiGoals(int? Home, int? Away);
 }

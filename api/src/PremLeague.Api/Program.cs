@@ -23,11 +23,19 @@ builder.Services.AddDbContext<LeagueDbContext>(o =>
 
 var apiKey = builder.Configuration["FootballData:ApiKey"];
 
-builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(client =>
+void UseFootballData(HttpClient client)
 {
     client.BaseAddress = new Uri("https://api.football-data.org/v4/");
     client.DefaultRequestHeaders.Add("X-Auth-Token", apiKey ?? "");
-});
+}
+
+builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(UseFootballData);
+builder.Services.AddHttpClient<IStandingsSource, FootballDataClient>(UseFootballData);
+builder.Services.AddSingleton<TableCache>();
+
+// Fixtures and the table are public, so other front ends (the TopCorner app) may read them
+const string publicData = "public-data";
+builder.Services.AddCors(o => o.AddPolicy(publicData, p => p.AllowAnyOrigin().WithMethods("GET")));
 builder.Services.AddScoped<FixtureImporter>();
 
 if (FixtureSnapshots.CreateClient(builder.Configuration) is { } storage)
@@ -73,6 +81,8 @@ app.MapGet("/healthz", () => "ok");
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.UseCors();
+
 // The current gameweek by default, or ?gameweek=5
 app.MapGet("/api/matches", async (int? gameweek, LeagueDbContext db, CancellationToken ct) =>
 {
@@ -84,7 +94,13 @@ app.MapGet("/api/matches", async (int? gameweek, LeagueDbContext db, Cancellatio
         .ToListAsync(ct);
 
     return Results.Ok(new { gameweek, matches });
-});
+}).RequireCors(publicData);
+
+app.MapGet("/api/table", async (TableCache cache, IStandingsSource source, CancellationToken ct) =>
+    await cache.GetAsync(source, ct) is { } table
+        ? Results.Ok(table)
+        : Results.Problem("The league table isn't available right now.", statusCode: 503))
+    .RequireCors(publicData);
 
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
 app.MapGroup("/api/auth").MapIdentityApi<AppUser>();
