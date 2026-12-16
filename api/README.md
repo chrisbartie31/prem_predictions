@@ -28,7 +28,7 @@ bucket after each import. **That is the production branch**, so local changes ar
 |---|---|
 | `GET /api/matches` | Matches for the current gameweek (`?gameweek=5` for another) |
 | `GET /api/table` | The league table, cached for five minutes |
-| `GET /api/players` | Player stats for this season, cached for 30 minutes |
+| `GET /api/players` | Player stats and pictures for this season, cached for 30 minutes |
 | `GET /api/history/table?season=2003` | Final table for a past season, back to 1992-93 |
 | `GET /api/history/head-to-head?first=…&second=…` | Past meetings of two clubs |
 | `POST /api/auth/register` | Sign up with `email` and `password` |
@@ -45,6 +45,15 @@ bucket after each import. **That is the production branch**, so local changes ar
 Scoring: 3 points for the exact score, 1 for the right result.
 
 Email confirmation and password reset emails are not set up yet.
+
+## Player pictures
+
+`photo` on each player is a freely licensed picture from Wikimedia Commons, with its `author`,
+`license` and Commons `page`, which any app showing it should display. It is `null` where there is
+none. The list lives in `src/PremLeague.Api/Football/player-photos.json`; rebuild it after a transfer
+window with `node scripts/update-player-photos.mjs`.
+
+To turn pictures off, set the environment variable `PlayerPhotos=false` and restart.
 
 ## Test it
 

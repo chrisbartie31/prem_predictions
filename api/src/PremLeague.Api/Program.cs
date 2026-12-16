@@ -32,6 +32,7 @@ void UseFootballData(HttpClient client)
 
 builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(UseFootballData);
 builder.Services.AddHttpClient<IStandingsSource, FootballDataClient>(UseFootballData);
+builder.Services.AddSingleton(PlayerPhotos.Load(builder.Configuration.GetValue("PlayerPhotos", true)));
 builder.Services.AddHttpClient<IPlayerSource, FantasyPremierLeagueClient>(client =>
 {
     client.BaseAddress = new Uri("https://fantasy.premierleague.com/api/");

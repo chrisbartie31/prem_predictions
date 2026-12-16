@@ -7,7 +7,8 @@ namespace PremLeague.Api.Football;
 /// <summary>A player's totals for this season.</summary>
 public record Player(int Id, string Name, string FullName, string Team, string Position, string? News,
     int Minutes, int Starts, int Goals, int Assists, double ExpectedGoals, double ExpectedAssists,
-    int CleanSheets, int GoalsConceded, int Saves, int YellowCards, int RedCards, int FantasyPoints);
+    int CleanSheets, int GoalsConceded, int Saves, int YellowCards, int RedCards, int FantasyPoints,
+    PlayerPhoto? Photo = null);
 
 public interface IPlayerSource
 {
@@ -18,7 +19,7 @@ public interface IPlayerSource
 /// Reads player statistics from the public feed behind Fantasy Premier League. It needs no key,
 /// but it is not a published API, so its shape can change without warning.
 /// </summary>
-public class FantasyPremierLeagueClient(HttpClient http) : IPlayerSource
+public class FantasyPremierLeagueClient(HttpClient http, PlayerPhotos photos) : IPlayerSource
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -39,7 +40,7 @@ public class FantasyPremierLeagueClient(HttpClient http) : IPlayerSource
             .Select(e => new Player(e.Id, e.WebName, $"{e.FirstName} {e.SecondName}", teams[e.Team],
                 positions[e.ElementType], string.IsNullOrWhiteSpace(e.News) ? null : e.News,
                 e.Minutes, e.Starts, e.GoalsScored, e.Assists, e.ExpectedGoals, e.ExpectedAssists,
-                e.CleanSheets, e.GoalsConceded, e.Saves, e.YellowCards, e.RedCards, e.TotalPoints))
+                e.CleanSheets, e.GoalsConceded, e.Saves, e.YellowCards, e.RedCards, e.TotalPoints, photos.Find(e.Code)))
             .ToList();
     }
 
@@ -49,5 +50,5 @@ public class FantasyPremierLeagueClient(HttpClient http) : IPlayerSource
     private record FeedPlayer(int Id, string WebName, string FirstName, string SecondName, int Team,
         int ElementType, string Status, string? News, int Minutes, int Starts, int GoalsScored, int Assists,
         double ExpectedGoals, double ExpectedAssists, int CleanSheets, int GoalsConceded, int Saves,
-        int YellowCards, int RedCards, int TotalPoints);
+        int YellowCards, int RedCards, int TotalPoints, int Code);
 }
