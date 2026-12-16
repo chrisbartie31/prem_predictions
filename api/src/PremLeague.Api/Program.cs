@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using PremLeague.Api.Competitions;
 using PremLeague.Api.Data;
 using PremLeague.Api.Football;
+using PremLeague.Api.Games;
 using PremLeague.Api.History;
 using PremLeague.Api.Leagues;
 using PremLeague.Api.Predictions;
@@ -32,6 +34,8 @@ void UseFootballData(HttpClient client)
 
 builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(UseFootballData);
 builder.Services.AddHttpClient<IStandingsSource, FootballDataClient>(UseFootballData);
+builder.Services.AddHttpClient<ICompetitionSource, FootballDataClient>(UseFootballData);
+builder.Services.AddSingleton(typeof(CompetitionCache<>));
 builder.Services.AddHttpClient<IBadgeSource, FootballDataBadgeClient>(UseFootballData);
 builder.Services.AddSingleton<BadgeCache>();
 builder.Services.AddSingleton(PlayerPhotos.Load(builder.Configuration.GetValue("PlayerPhotos", true)));
@@ -50,6 +54,11 @@ AddSnapshotCache<HistoricMatch>(TimeSpan.FromDays(1)); // finished seasons don't
 // Fixtures, the table and player stats are public, so other front ends (the TopCorner app) may read them
 const string publicData = "public-data";
 builder.Services.AddCors(o => o.AddPolicy(publicData, p => p.AllowAnyOrigin().WithMethods("GET")));
+// The app also signs players in from its own address. Tokens travel in a header, never a cookie,
+// so another site can't act as someone who is signed in.
+const string signedInApp = "signed-in-app";
+builder.Services.AddCors(o => o.AddPolicy(signedInApp, p => p.AllowAnyOrigin()
+    .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Authorization", "Content-Type")));
 builder.Services.AddScoped<FixtureImporter>();
 
 if (FixtureSnapshots.CreateClient(builder.Configuration) is { } storage)
@@ -61,6 +70,7 @@ if (FixtureSnapshots.CreateClient(builder.Configuration) is { } storage)
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PredictionService>();
 builder.Services.AddScoped<LeagueService>();
+builder.Services.AddScoped<LastOneStandingService>();
 // Sign-in tokens are encrypted with these keys. Keeping them in the database means a redeploy
 // or restart on a host with a temporary disk doesn't sign everyone out.
 builder.Services.AddDataProtection()
@@ -96,6 +106,9 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseCors();
+// Must come after CORS, or the browser's permission check is refused for having no token
+app.UseAuthentication();
+app.UseAuthorization();
 
 // The current gameweek by default, or ?gameweek=5
 app.MapGet("/api/matches", async (int? gameweek, LeagueDbContext db, CancellationToken ct) =>
@@ -139,10 +152,15 @@ app.MapGet("/api/badges", async (string? competition, BadgeCache cache, IBadgeSo
         : Results.Problem("Club badges aren't available right now.", statusCode: 503);
 }).RequireCors(publicData);
 
+// Other leagues, read from football-data.org when asked and never stored
+app.MapCompetitionEndpoints(publicData);
+
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
-app.MapGroup("/api/auth").MapIdentityApi<AppUser>();
-app.MapPlayerEndpoints();
-app.MapLeagueEndpoints();
+var accounts = app.MapGroup("").RequireCors(signedInApp);
+accounts.MapGroup("/api/auth").MapIdentityApi<AppUser>();
+accounts.MapPlayerEndpoints();
+accounts.MapLeagueEndpoints();
+accounts.MapLastOneStandingEndpoints();
 
 app.Run();
 

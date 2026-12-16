@@ -31,6 +31,8 @@ bucket after each import. **That is the production branch**, so local changes ar
 | `GET /api/players` | Player stats and pictures for this season, cached for 30 minutes |
 | `GET /api/history/table?season=2003` | Final table for a past season, back to 1992-93 |
 | `GET /api/history/head-to-head?first=…&second=…` | Past meetings of two clubs |
+| `GET /api/competitions/{code}/matches` | Another league's current round (`?round=5` or `?round=LAST_16`), cached for five minutes |
+| `GET /api/competitions/{code}/table` | Its table. Codes: `ELC PD BL1 SA FL1 DED PPL BSA CL`; none of these can be predicted |
 | `GET /api/badges` | Club crests (`?competition=PD` for another league), cached for a day |
 | `POST /api/auth/register` | Sign up with `email` and `password` |
 | `POST /api/auth/login` | Returns an `accessToken`; send it as `Authorization: Bearer <token>` |
@@ -42,8 +44,24 @@ bucket after each import. **That is the production branch**, so local changes ar
 | `GET /api/leagues/{id}/leaderboard` | A league's standings (members only) |
 | `DELETE /api/leagues/{id}/membership` | Leave a league |
 | `PUT /api/me/predictions/{matchId}` | Save `homeGoals` and `awayGoals`; returns 409 once the match has started |
+| `GET /api/leagues/{id}/last-one-standing` | The league's Last one standing game (members only) |
+| `PUT /api/leagues/{id}/last-one-standing/pick` | Pick a `team` for a `gameweek`; returns 409 once picks close |
 
 Scoring: 3 points for the exact score, 1 for the right result.
+
+### Last one standing
+
+Each private league plays its own knockout.
+
+- Pick one team a week. Only a win keeps you in; a draw, a loss or no pick puts you out.
+- No team twice in a round.
+- Picks can change until the gameweek's first kickoff, and others see them only after it.
+- A postponed or rearranged match keeps you in and gives you the team back.
+- The last one in wins the round. If everyone left goes out in the same week, they all stay in.
+- A new round starts the next week with at least two picks. Someone who joins mid-round waits for it.
+- A round nobody picks in for three weeks is dropped.
+
+Rounds and results are worked out from the saved picks and the match scores whenever they're asked for.
 
 Email confirmation and password reset emails are not set up yet.
 

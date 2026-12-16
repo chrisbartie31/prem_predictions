@@ -241,6 +241,29 @@ namespace PremLeague.Api.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("PremLeague.Api.Data.LastOneStandingPick", b =>
+                {
+                    b.Property<int>("LeagueId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Gameweek")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Team")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("LeagueId", "UserId", "Gameweek");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("LastOneStandingPicks");
+                });
+
             modelBuilder.Entity("PremLeague.Api.Data.League", b =>
                 {
                     b.Property<int>("Id")
@@ -390,6 +413,25 @@ namespace PremLeague.Api.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PremLeague.Api.Data.LastOneStandingPick", b =>
+                {
+                    b.HasOne("PremLeague.Api.Data.League", "League")
+                        .WithMany()
+                        .HasForeignKey("LeagueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PremLeague.Api.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("League");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("PremLeague.Api.Data.LeagueMember", b =>
