@@ -10,6 +10,7 @@ public class LeagueDbContext(DbContextOptions<LeagueDbContext> options) : Identi
     public DbSet<Prediction> Predictions => Set<Prediction>();
     public DbSet<League> Leagues => Set<League>();
     public DbSet<LeagueMember> LeagueMembers => Set<LeagueMember>();
+    public DbSet<LastOneStandingPick> LastOneStandingPicks => Set<LastOneStandingPick>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -23,6 +24,10 @@ public class LeagueDbContext(DbContextOptions<LeagueDbContext> options) : Identi
         modelBuilder.Entity<League>().Property(l => l.Name).HasMaxLength(40);
         modelBuilder.Entity<League>().HasIndex(l => l.JoinCode).IsUnique();
         modelBuilder.Entity<LeagueMember>().HasKey(m => new { m.LeagueId, m.UserId });
+
+        // One pick per player, per league, per gameweek. Picks outlive a membership, so past rounds don't change.
+        modelBuilder.Entity<LastOneStandingPick>().HasKey(p => new { p.LeagueId, p.UserId, p.Gameweek });
+        modelBuilder.Entity<LastOneStandingPick>().Property(p => p.Team).HasMaxLength(60);
 
         // One prediction per player per match
         modelBuilder.Entity<Prediction>().HasKey(p => new { p.UserId, p.MatchId });

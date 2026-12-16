@@ -43,8 +43,24 @@ bucket after each import. **That is the production branch**, so local changes ar
 | `GET /api/leagues/{id}/leaderboard` | A league's standings (members only) |
 | `DELETE /api/leagues/{id}/membership` | Leave a league |
 | `PUT /api/me/predictions/{matchId}` | Save `homeGoals` and `awayGoals`; returns 409 once the match has started |
+| `GET /api/leagues/{id}/last-one-standing` | The league's Last one standing game (members only) |
+| `PUT /api/leagues/{id}/last-one-standing/pick` | Pick a `team` for a `gameweek`; returns 409 once picks close |
 
 Scoring: 3 points for the exact score, 1 for the right result.
+
+### Last one standing
+
+Each private league plays its own knockout.
+
+- Pick one team a week. Only a win keeps you in; a draw, a loss or no pick puts you out.
+- No team twice in a round.
+- Picks can change until the gameweek's first kickoff, and others see them only after it.
+- A postponed or rearranged match keeps you in and gives you the team back.
+- The last one in wins the round. If everyone left goes out in the same week, they all stay in.
+- A new round starts the next week with at least two picks. Someone who joins mid-round waits for it.
+- A round nobody picks in for three weeks is dropped.
+
+Rounds and results are worked out from the saved picks and the match scores whenever they're asked for.
 
 Email confirmation and password reset emails are not set up yet.
 
