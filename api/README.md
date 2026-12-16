@@ -67,12 +67,16 @@ Email confirmation and password reset emails are not set up yet.
 
 ## Player pictures
 
-`photo` on each player is a freely licensed picture from Wikimedia Commons, with its `author`,
-`license` and Commons `page`, which any app showing it should display. It is `null` where there is
-none. The list lives in `src/PremLeague.Api/Football/player-photos.json`; rebuild it after a transfer
-window with `node scripts/update-player-photos.mjs`.
+`photo` on each player is chosen by the `PlayerPhotos` setting:
 
-To turn pictures off, set the environment variable `PlayerPhotos=false` and restart.
+- `official` (the default): the Premier League's own photos. They are **not licensed to this app**.
+  Some players have none, so show something else when the picture fails to load.
+- `wikimedia`: freely licensed pictures from Wikimedia Commons, with an `author`, `license` and `page`
+  to display. The list is `src/PremLeague.Api/Football/player-photos.json`; rebuild it after a transfer
+  window with `node scripts/update-player-photos.mjs`.
+- `off`: no pictures.
+
+Change it with the environment variable `PlayerPhotos` and restart.
 
 ## Club badges
 

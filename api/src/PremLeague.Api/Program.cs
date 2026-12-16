@@ -38,7 +38,7 @@ builder.Services.AddHttpClient<ICompetitionSource, FootballDataClient>(UseFootba
 builder.Services.AddSingleton(typeof(CompetitionCache<>));
 builder.Services.AddHttpClient<IBadgeSource, FootballDataBadgeClient>(UseFootballData);
 builder.Services.AddSingleton<BadgeCache>();
-builder.Services.AddSingleton(PlayerPhotos.Load(builder.Configuration.GetValue("PlayerPhotos", true)));
+builder.Services.AddSingleton(PlayerPhotos.Load(builder.Configuration["PlayerPhotos"] ?? "official"));
 builder.Services.AddHttpClient<IPlayerSource, FantasyPremierLeagueClient>(client =>
 {
     client.BaseAddress = new Uri("https://fantasy.premierleague.com/api/");
