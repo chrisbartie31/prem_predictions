@@ -6,14 +6,22 @@ namespace PremLeague.Api.Football;
 public interface IFixtureSource
 {
     Task<IReadOnlyList<Match>> GetSeasonAsync(CancellationToken ct);
+
+    /// <summary>A given season, named by the year it started. The free key only reaches recent ones.</summary>
+    Task<IReadOnlyList<Match>> GetSeasonAsync(int season, CancellationToken ct);
 }
 
 /// <summary>Reads Premier League fixtures and results from football-data.org (v4).</summary>
 public class FootballDataClient(HttpClient http) : IFixtureSource, IStandingsSource
 {
-    public async Task<IReadOnlyList<Match>> GetSeasonAsync(CancellationToken ct)
+    public Task<IReadOnlyList<Match>> GetSeasonAsync(CancellationToken ct) => GetMatchesAsync("", ct);
+
+    public Task<IReadOnlyList<Match>> GetSeasonAsync(int season, CancellationToken ct) =>
+        GetMatchesAsync($"?season={season}", ct);
+
+    private async Task<IReadOnlyList<Match>> GetMatchesAsync(string query, CancellationToken ct)
     {
-        var response = await http.GetFromJsonAsync<MatchesResponse>("competitions/PL/matches", ct)
+        var response = await http.GetFromJsonAsync<MatchesResponse>($"competitions/PL/matches{query}", ct)
             ?? throw new InvalidOperationException("football-data.org returned an empty response.");
 
         return response.Matches

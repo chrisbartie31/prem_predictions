@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using PremLeague.Api.Data;
 using PremLeague.Api.Football;
+using PremLeague.Api.History;
 using PremLeague.Api.Leagues;
 using PremLeague.Api.Predictions;
 
@@ -38,6 +39,10 @@ builder.Services.AddHttpClient<IPlayerSource, FantasyPremierLeagueClient>(client
 });
 AddSnapshotCache<TableRow>(TimeSpan.FromMinutes(5));
 AddSnapshotCache<Player>(TimeSpan.FromMinutes(30));
+builder.Services.AddHttpClient<OpenFootballClient>(client =>
+    client.BaseAddress = new Uri("https://raw.githubusercontent.com/"));
+builder.Services.AddScoped<IHistorySource, HistorySource>();
+AddSnapshotCache<HistoricMatch>(TimeSpan.FromDays(1)); // finished seasons don't change
 
 // Fixtures, the table and player stats are public, so other front ends (the TopCorner app) may read them
 const string publicData = "public-data";
@@ -113,6 +118,8 @@ app.MapGet("/api/players", async (SnapshotCache<Player> cache, IPlayerSource sou
         ? Results.Ok(players)
         : Results.Problem("Player stats aren't available right now.", statusCode: 503))
     .RequireCors(publicData);
+
+app.MapHistoryEndpoints(publicData);
 
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
 app.MapGroup("/api/auth").MapIdentityApi<AppUser>();

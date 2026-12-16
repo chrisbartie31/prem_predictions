@@ -36,6 +36,8 @@ public sealed class FixtureTests : IDisposable
     {
         public Task<IReadOnlyList<Match>> GetSeasonAsync(CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<Match>>(matches);
+
+        public Task<IReadOnlyList<Match>> GetSeasonAsync(int season, CancellationToken ct) => GetSeasonAsync(ct);
     }
 
     [Fact]
