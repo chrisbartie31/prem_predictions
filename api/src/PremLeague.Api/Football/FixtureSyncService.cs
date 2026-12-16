@@ -19,6 +19,7 @@ public class FixtureSyncService(
                 var importer = scope.ServiceProvider.GetRequiredService<FixtureImporter>();
                 var count = await importer.ImportAsync(stoppingToken);
                 logger.LogInformation("Imported {Count} fixtures", count);
+                await SaveSnapshotAsync(scope.ServiceProvider, stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -27,5 +28,21 @@ public class FixtureSyncService(
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    private async Task SaveSnapshotAsync(IServiceProvider services, CancellationToken ct)
+    {
+        if (services.GetService<FixtureSnapshots>() is not { } snapshots)
+            return; // no object storage configured
+
+        try
+        {
+            var count = await snapshots.SaveAsync(ct);
+            logger.LogInformation("Saved {Count} fixtures to object storage", count);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Could not save the fixture snapshot");
+        }
     }
 }

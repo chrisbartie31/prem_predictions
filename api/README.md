@@ -16,6 +16,12 @@ Needs the .NET 9 SDK and Docker Desktop. Run these from this `api` folder.
 
 Without a key the API still starts, but the match list stays empty.
 
+## Neon
+
+If a `.env.local` with Neon credentials is in the project root (`neon env pull`), `dotnet run` uses
+Neon's database instead of the local Docker one, and saves a copy of the fixtures to the `uploads`
+bucket after each import. **That is the production branch**, so local changes are real ones.
+
 ## Endpoints
 
 | Method and path | What it does |

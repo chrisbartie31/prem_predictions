@@ -4,11 +4,11 @@ One container (page and API) on [Render](https://render.com), with PostgreSQL on
 Both have free plans.
 
 1. Commit and push this repository to GitHub.
-2. On Neon, create a project in a Europe region. In **Connect**, choose the **.NET** connection string
-   and copy it. It looks like `Host=...;Database=...;Username=...;Password=...; SSL Mode=Require;...`
+2. The Neon project is already set up (`neon.ts`). Run `neon env pull` to write its credentials to
+   `.env.local`. That file is ignored by git.
 3. On Render, choose **New > Blueprint** and pick the repository.
-4. When asked, paste the connection string into `ConnectionStrings__League` and your football-data.org
-   key into `FootballData__ApiKey`.
+4. When asked, copy `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and the four `AWS_` values from
+   `.env.local`, and put your football-data.org key into `FootballData__ApiKey`.
 5. Deploy, then open the address Render gives you. The database tables are created on first start.
 
 ## What the free plans mean

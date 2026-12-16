@@ -5,10 +5,21 @@ using PremLeague.Api.Football;
 using PremLeague.Api.Leagues;
 using PremLeague.Api.Predictions;
 
+// Locally, pick up the Neon credentials that `neon env pull` writes to the project root
+if (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development"
+    && NeonConfig.FindEnvFile(Directory.GetCurrentDirectory()) is { } envFile)
+    NeonConfig.LoadEnvFile(envFile);
+
 var builder = WebApplication.CreateBuilder(args);
 
+// Neon's DATABASE_URL (pooled) wins over the local database in appsettings.json
+var databaseUrl = builder.Configuration["DATABASE_URL"];
+var connectionString = string.IsNullOrEmpty(databaseUrl)
+    ? builder.Configuration.GetConnectionString("League")
+    : NeonConfig.ToNpgsql(databaseUrl);
+
 builder.Services.AddDbContext<LeagueDbContext>(o =>
-    o.UseNpgsql(builder.Configuration.GetConnectionString("League")));
+    o.UseNpgsql(connectionString));
 
 var apiKey = builder.Configuration["FootballData:ApiKey"];
 
@@ -18,6 +29,12 @@ builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(client =>
     client.DefaultRequestHeaders.Add("X-Auth-Token", apiKey ?? "");
 });
 builder.Services.AddScoped<FixtureImporter>();
+
+if (FixtureSnapshots.CreateClient(builder.Configuration) is { } storage)
+{
+    builder.Services.AddSingleton(storage);
+    builder.Services.AddScoped<FixtureSnapshots>();
+}
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PredictionService>();
@@ -41,8 +58,13 @@ if (string.IsNullOrWhiteSpace(apiKey))
     app.Logger.LogWarning("FootballData:ApiKey is not set, so no fixtures will be imported. See README.md.");
 
 // Fine for a single instance; run migrations as a deploy step if you ever scale out
-using (var scope = app.Services.CreateScope())
-    await scope.ServiceProvider.GetRequiredService<LeagueDbContext>().Database.MigrateAsync();
+// Migrations need a direct connection, not Neon's pooled one
+var directUrl = app.Configuration["DATABASE_URL_UNPOOLED"];
+var migrationOptions = new DbContextOptionsBuilder<LeagueDbContext>()
+    .UseNpgsql(string.IsNullOrEmpty(directUrl) ? connectionString : NeonConfig.ToNpgsql(directUrl))
+    .Options;
+await using (var db = new LeagueDbContext(migrationOptions))
+    await db.Database.MigrateAsync();
 
 // For the host's health check. Deliberately doesn't touch the database, so it can't keep it awake.
 app.MapGet("/healthz", () => "ok");
