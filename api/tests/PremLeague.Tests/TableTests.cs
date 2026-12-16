@@ -18,31 +18,33 @@ public sealed class TableTests
         public int Calls;
         public bool Fails;
 
-        public Task<IReadOnlyList<Standing>> GetTableAsync(CancellationToken ct)
+        public Task<IReadOnlyList<TableRow>> GetTableAsync(CancellationToken ct)
         {
             Calls++;
             if (Fails) throw new HttpRequestException("rate limited");
-            return Task.FromResult<IReadOnlyList<Standing>>(
-                [new Standing(1, "Arsenal FC", "Arsenal", 16, 12, 3, 1, 20, 39)]);
+            return Task.FromResult<IReadOnlyList<TableRow>>(
+                [new TableRow(1, "Arsenal FC", "Arsenal", 16, 12, 3, 1, 20, 39)]);
         }
     }
 
     private readonly Clock _clock = new();
     private readonly Source _source = new();
 
-    private TableCache Cache() => new(_clock, NullLogger<TableCache>.Instance);
+    private static readonly TimeSpan KeepFor = TimeSpan.FromMinutes(5);
+
+    private SnapshotCache<TableRow> Cache() => new(_clock, NullLogger<SnapshotCache<TableRow>>.Instance, KeepFor);
 
     [Fact]
     public async Task Refreshing_often_asks_the_football_api_once()
     {
         var cache = Cache();
 
-        await cache.GetAsync(_source, default);
-        await cache.GetAsync(_source, default);
+        await cache.GetAsync(_source.GetTableAsync, default);
+        await cache.GetAsync(_source.GetTableAsync, default);
         Assert.Equal(1, _source.Calls);
 
-        _clock.Now += TableCache.KeepFor;
-        await cache.GetAsync(_source, default);
+        _clock.Now += KeepFor;
+        await cache.GetAsync(_source.GetTableAsync, default);
         Assert.Equal(2, _source.Calls);
     }
 
@@ -50,12 +52,12 @@ public sealed class TableTests
     public async Task A_failed_refresh_keeps_the_old_table_and_waits_before_retrying()
     {
         var cache = Cache();
-        var first = await cache.GetAsync(_source, default);
+        var first = await cache.GetAsync(_source.GetTableAsync, default);
 
-        _clock.Now += TableCache.KeepFor;
+        _clock.Now += KeepFor;
         _source.Fails = true;
-        Assert.Same(first, await cache.GetAsync(_source, default));
-        Assert.Same(first, await cache.GetAsync(_source, default));
+        Assert.Same(first, await cache.GetAsync(_source.GetTableAsync, default));
+        Assert.Same(first, await cache.GetAsync(_source.GetTableAsync, default));
         Assert.Equal(2, _source.Calls);
     }
 
@@ -64,7 +66,7 @@ public sealed class TableTests
     {
         _source.Fails = true;
 
-        Assert.Null(await Cache().GetAsync(_source, default));
+        Assert.Null(await Cache().GetAsync(_source.GetTableAsync, default));
     }
 
     private sealed class StubHandler(string json) : HttpMessageHandler
@@ -89,6 +91,6 @@ public sealed class TableTests
 
         var row = Assert.Single(await new FootballDataClient(http).GetTableAsync(default));
 
-        Assert.Equal(new Standing(1, "Arsenal FC", "Arsenal", 16, 12, 3, 1, 20, 39), row);
+        Assert.Equal(new TableRow(1, "Arsenal FC", "Arsenal", 16, 12, 3, 1, 20, 39), row);
     }
 }

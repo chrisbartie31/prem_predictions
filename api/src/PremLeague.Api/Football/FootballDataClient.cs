@@ -33,7 +33,7 @@ public class FootballDataClient(HttpClient http) : IFixtureSource, IStandingsSou
             .ToList();
     }
 
-    public async Task<IReadOnlyList<Standing>> GetTableAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<TableRow>> GetTableAsync(CancellationToken ct)
     {
         var response = await http.GetFromJsonAsync<StandingsResponse>("competitions/PL/standings", ct)
             ?? throw new InvalidOperationException("football-data.org returned an empty response.");
@@ -41,7 +41,7 @@ public class FootballDataClient(HttpClient http) : IFixtureSource, IStandingsSou
         return response.Standings
             .Single(s => s.Type == "TOTAL") // the others are home-only and away-only
             .Table
-            .Select(r => new Standing(r.Position, r.Team.Name!, r.Team.ShortName ?? r.Team.Name!,
+            .Select(r => new TableRow(r.Position, r.Team.Name!, r.Team.ShortName ?? r.Team.Name!,
                 r.PlayedGames, r.Won, r.Draw, r.Lost, r.GoalDifference, r.Points))
             .ToList();
     }

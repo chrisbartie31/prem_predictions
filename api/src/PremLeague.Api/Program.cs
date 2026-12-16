@@ -31,9 +31,15 @@ void UseFootballData(HttpClient client)
 
 builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(UseFootballData);
 builder.Services.AddHttpClient<IStandingsSource, FootballDataClient>(UseFootballData);
-builder.Services.AddSingleton<TableCache>();
+builder.Services.AddHttpClient<IPlayerSource, FantasyPremierLeagueClient>(client =>
+{
+    client.BaseAddress = new Uri("https://fantasy.premierleague.com/api/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("TopCorner/1.0");
+});
+AddSnapshotCache<TableRow>(TimeSpan.FromMinutes(5));
+AddSnapshotCache<Player>(TimeSpan.FromMinutes(30));
 
-// Fixtures and the table are public, so other front ends (the TopCorner app) may read them
+// Fixtures, the table and player stats are public, so other front ends (the TopCorner app) may read them
 const string publicData = "public-data";
 builder.Services.AddCors(o => o.AddPolicy(publicData, p => p.AllowAnyOrigin().WithMethods("GET")));
 builder.Services.AddScoped<FixtureImporter>();
@@ -96,10 +102,16 @@ app.MapGet("/api/matches", async (int? gameweek, LeagueDbContext db, Cancellatio
     return Results.Ok(new { gameweek, matches });
 }).RequireCors(publicData);
 
-app.MapGet("/api/table", async (TableCache cache, IStandingsSource source, CancellationToken ct) =>
-    await cache.GetAsync(source, ct) is { } table
+app.MapGet("/api/table", async (SnapshotCache<TableRow> cache, IStandingsSource source, CancellationToken ct) =>
+    await cache.GetAsync(source.GetTableAsync, ct) is { } table
         ? Results.Ok(table)
         : Results.Problem("The league table isn't available right now.", statusCode: 503))
+    .RequireCors(publicData);
+
+app.MapGet("/api/players", async (SnapshotCache<Player> cache, IPlayerSource source, CancellationToken ct) =>
+    await cache.GetAsync(source.GetPlayersAsync, ct) is { } players
+        ? Results.Ok(players)
+        : Results.Problem("Player stats aren't available right now.", statusCode: 503))
     .RequireCors(publicData);
 
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
@@ -108,3 +120,7 @@ app.MapPlayerEndpoints();
 app.MapLeagueEndpoints();
 
 app.Run();
+
+void AddSnapshotCache<T>(TimeSpan keepFor) =>
+    builder.Services.AddSingleton(services => new SnapshotCache<T>(services.GetRequiredService<TimeProvider>(),
+        services.GetRequiredService<ILogger<SnapshotCache<T>>>(), keepFor));
