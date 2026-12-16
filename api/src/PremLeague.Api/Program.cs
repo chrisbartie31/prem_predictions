@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using PremLeague.Api.Competitions;
 using PremLeague.Api.Data;
 using PremLeague.Api.Football;
 using PremLeague.Api.History;
@@ -32,6 +33,8 @@ void UseFootballData(HttpClient client)
 
 builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(UseFootballData);
 builder.Services.AddHttpClient<IStandingsSource, FootballDataClient>(UseFootballData);
+builder.Services.AddHttpClient<ICompetitionSource, FootballDataClient>(UseFootballData);
+builder.Services.AddSingleton(typeof(CompetitionCache<>));
 builder.Services.AddHttpClient<IPlayerSource, FantasyPremierLeagueClient>(client =>
 {
     client.BaseAddress = new Uri("https://fantasy.premierleague.com/api/");
@@ -120,6 +123,9 @@ app.MapGet("/api/players", async (SnapshotCache<Player> cache, IPlayerSource sou
     .RequireCors(publicData);
 
 app.MapHistoryEndpoints(publicData);
+
+// Other leagues, read from football-data.org when asked and never stored
+app.MapCompetitionEndpoints(publicData);
 
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
 app.MapGroup("/api/auth").MapIdentityApi<AppUser>();
