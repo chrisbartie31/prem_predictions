@@ -12,7 +12,7 @@ public interface IFixtureSource
 }
 
 /// <summary>Reads Premier League fixtures and results from football-data.org (v4).</summary>
-public class FootballDataClient(HttpClient http) : IFixtureSource, IStandingsSource
+public partial class FootballDataClient(HttpClient http) : IFixtureSource, IStandingsSource
 {
     public Task<IReadOnlyList<Match>> GetSeasonAsync(CancellationToken ct) => GetMatchesAsync("", ct);
 
@@ -41,9 +41,11 @@ public class FootballDataClient(HttpClient http) : IFixtureSource, IStandingsSou
             .ToList();
     }
 
-    public async Task<IReadOnlyList<TableRow>> GetTableAsync(CancellationToken ct)
+    public Task<IReadOnlyList<TableRow>> GetTableAsync(CancellationToken ct) => GetTableAsync("PL", ct);
+
+    public async Task<IReadOnlyList<TableRow>> GetTableAsync(string competition, CancellationToken ct)
     {
-        var response = await http.GetFromJsonAsync<StandingsResponse>("competitions/PL/standings", ct)
+        var response = await http.GetFromJsonAsync<StandingsResponse>($"competitions/{competition}/standings", ct)
             ?? throw new InvalidOperationException("football-data.org returned an empty response.");
 
         return response.Standings

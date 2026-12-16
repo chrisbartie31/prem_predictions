@@ -31,6 +31,8 @@ bucket after each import. **That is the production branch**, so local changes ar
 | `GET /api/players` | Player stats for this season, cached for 30 minutes |
 | `GET /api/history/table?season=2003` | Final table for a past season, back to 1992-93 |
 | `GET /api/history/head-to-head?first=…&second=…` | Past meetings of two clubs |
+| `GET /api/competitions/{code}/matches` | Another league's current round (`?round=5` or `?round=LAST_16`), cached for five minutes |
+| `GET /api/competitions/{code}/table` | Its table. Codes: `ELC PD BL1 SA FL1 DED PPL BSA CL`; none of these can be predicted |
 | `POST /api/auth/register` | Sign up with `email` and `password` |
 | `POST /api/auth/login` | Returns an `accessToken`; send it as `Authorization: Bearer <token>` |
 | `GET /api/me`, `PUT /api/me` | Your profile; set your `displayName` |
