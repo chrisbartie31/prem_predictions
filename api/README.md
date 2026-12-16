@@ -1,0 +1,41 @@
+# Predictions league API
+
+Imports Premier League fixtures and scores, and takes players' score predictions until kickoff.
+
+## Run it
+
+Needs the .NET 9 SDK and Docker Desktop. Run these from this `api` folder.
+
+1. Get a free API key from [football-data.org](https://www.football-data.org/client/register).
+2. Store it outside the repo:
+   `dotnet user-secrets set "FootballData:ApiKey" "<your key>" --project src/PremLeague.Api`
+3. Start the database: `docker compose up -d`
+4. Build the web page: `npm install` then `npm run build` in the `web` folder.
+5. Start the API: `dotnet run --project src/PremLeague.Api --launch-profile http`
+6. Open the address it prints.
+
+Without a key the API still starts, but the match list stays empty.
+
+## Endpoints
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/matches` | Matches for the current gameweek (`?gameweek=5` for another) |
+| `POST /api/auth/register` | Sign up with `email` and `password` |
+| `POST /api/auth/login` | Returns an `accessToken`; send it as `Authorization: Bearer <token>` |
+| `GET /api/me`, `PUT /api/me` | Your profile; set your `displayName` |
+| `GET /api/me/predictions` | Your predictions for a gameweek |
+| `GET /api/leaderboard` | Season standings (`?gameweek=16` for one week) |
+| `GET /api/leagues`, `POST /api/leagues` | Your leagues; create one with a `name` |
+| `POST /api/leagues/join` | Join with a `code` |
+| `GET /api/leagues/{id}/leaderboard` | A league's standings (members only) |
+| `DELETE /api/leagues/{id}/membership` | Leave a league |
+| `PUT /api/me/predictions/{matchId}` | Save `homeGoals` and `awayGoals`; returns 409 once the match has started |
+
+Scoring: 3 points for the exact score, 1 for the right result.
+
+Email confirmation and password reset emails are not set up yet.
+
+## Test it
+
+`dotnet test`

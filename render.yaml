@@ -1,0 +1,16 @@
+# Render reads this when you create a Blueprint from the repository.
+# The two secrets are asked for in the dashboard and never stored in git.
+services:
+  - type: web
+    name: prem-predictions
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: ConnectionStrings__League
+        sync: false
+      - key: FootballData__ApiKey
+        sync: false

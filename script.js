@@ -217,9 +217,11 @@ class PremierLeaguePredictions {
       const entryDiv = document.createElement("div");
       entryDiv.className = "entry-card";
       entryDiv.innerHTML = `
-        <span style="font-weight: bold; font-size: 1.1rem;">${entry.name}</span>
+        <span style="font-weight: bold; font-size: 1.1rem;"></span>
         <span style="color: var(--text-muted); font-size: 0.85rem;">Status: Submitted ✅</span>
       `;
+      // User input is set as text so it can never run as HTML
+      entryDiv.querySelector("span").textContent = entry.name;
 
       entryDiv.addEventListener("click", () => {
         if (isLocked) {
@@ -258,8 +260,9 @@ class PremierLeaguePredictions {
       li.style.cursor = "default"; // Disable drag styling in detail view
       li.innerHTML = `
         <span class="position ${posClass}">${i + 1}</span> <!-- ADD ${posClass} HERE -->
-        <span class="team-name">${team}</span>
+        <span class="team-name"></span>
       `;
+      li.querySelector(".team-name").textContent = team;
       tableUl.appendChild(li);
     });
 

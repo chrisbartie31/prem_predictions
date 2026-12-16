@@ -1,0 +1,30 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace PremLeague.Api.Data;
+
+public class LeagueDbContext(DbContextOptions<LeagueDbContext> options) : IdentityDbContext<AppUser>(options), IDataProtectionKeyContext
+{
+    public DbSet<Match> Matches => Set<Match>();
+    public DbSet<Prediction> Predictions => Set<Prediction>();
+    public DbSet<League> Leagues => Set<League>();
+    public DbSet<LeagueMember> LeagueMembers => Set<LeagueMember>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<Match>().Property(m => m.Id).ValueGeneratedNever();
+        modelBuilder.Entity<Match>().HasIndex(m => m.Gameweek);
+        modelBuilder.Entity<AppUser>().Property(u => u.DisplayName).HasMaxLength(30);
+
+        modelBuilder.Entity<League>().Property(l => l.Name).HasMaxLength(40);
+        modelBuilder.Entity<League>().HasIndex(l => l.JoinCode).IsUnique();
+        modelBuilder.Entity<LeagueMember>().HasKey(m => new { m.LeagueId, m.UserId });
+
+        // One prediction per player per match
+        modelBuilder.Entity<Prediction>().HasKey(p => new { p.UserId, p.MatchId });
+    }
+}
