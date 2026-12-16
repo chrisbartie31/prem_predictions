@@ -197,6 +197,37 @@ class PremierLeaguePredictions {
 
   renderEntriesList() {
     this.entriesList.innerHTML = "";
+
+    const identitySelect = document.getElementById("identitySelect");
+    if (identitySelect) {
+      identitySelect.innerHTML = '<option value="">-- Who are you? --</option>'; // Reset options
+
+      // Populate the dropdown with everyone's names
+      this.entriesData.forEach(entry => {
+        identitySelect.add(new Option(entry.name, entry.name));
+      });
+
+      // If they already selected their name before, keep it selected
+      const savedName = localStorage.getItem("myName");
+      if (savedName) {
+        identitySelect.value = savedName;
+      }
+
+      // When they select their name, save their table to local storage
+      identitySelect.addEventListener("change", (e) => {
+        const selectedName = e.target.value;
+        localStorage.setItem("myName", selectedName);
+        
+        const myEntry = this.entriesData.find(entry => entry.name === selectedName);
+        if (myEntry) {
+          localStorage.setItem("myPLPredictions", JSON.stringify(myEntry.table));
+          this.showToast(`Identity saved as ${selectedName}!`);
+        } else {
+          localStorage.removeItem("myPLPredictions");
+        }
+      });
+    }
+
     const now = new Date();
     const isLocked = now < this.seasonStartDate;
 
@@ -248,19 +279,41 @@ class PremierLeaguePredictions {
     document.getElementById("detailOver").innerText = entry.overAchiever;
     document.getElementById("detailUnder").innerText = entry.underAchiever;
 
+    const myPicksJSON = localStorage.getItem("myPLPredictions");
+    const myPicks = myPicksJSON ? JSON.parse(myPicksJSON) : null;
+
     // Populate Table
     const tableUl = document.getElementById("detailTable");
     tableUl.innerHTML = "";
-    entry.table.forEach((team, i) => {
-      
-      const posClass = this.getPositionClass(i); // <-- ADD THIS LINE
 
+    entry.table.forEach((team, i) => {  
+      const posClass = this.getPositionClass(i);
       const li = document.createElement("li");
       li.className = "team-item";
       li.style.cursor = "default"; // Disable drag styling in detail view
+      
+      let diffBadge = "";
+      
+      // If you have picks saved, calculate the difference
+      if (myPicks) {
+        const myPos = myPicks.indexOf(team);
+        if (myPos !== -1) {
+          const diff = myPos - i; // Math to find difference
+          
+          if (diff > 0) {
+            diffBadge = `<span class="diff-tag diff-up"><span>▲</span><span>${diff}</span></span>`;
+          } else if (diff < 0) {
+            diffBadge = `<span class="diff-tag diff-down"><span>▼</span><span>${Math.abs(diff)}</span></span>`;
+          } else {
+            diffBadge = `<span class="diff-tag diff-same"><span>−</span></span>`;
+          }
+        }
+      }
+
       li.innerHTML = `
-        <span class="position ${posClass}">${i + 1}</span> <!-- ADD ${posClass} HERE -->
+        <span class="position ${posClass}">${i + 1}</span>
         <span class="team-name"></span>
+        ${diffBadge}
       `;
       li.querySelector(".team-name").textContent = team;
       tableUl.appendChild(li);
@@ -295,6 +348,8 @@ class PremierLeaguePredictions {
     const tablePredictions = Array.from(teamItems).map(
       (item) => item.innerText,
     );
+
+    localStorage.setItem("myPLPredictions", JSON.stringify(tablePredictions));
 
     // Add email to payload
     const payload = {
