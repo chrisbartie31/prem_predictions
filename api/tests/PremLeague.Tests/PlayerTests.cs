@@ -22,7 +22,7 @@ public sealed class PlayerTests
         {"teams":[{"id":15,"name":"Man City"}],
          "element_types":[{"id":4,"singular_name_short":"FWD"}],
          "elements":[
-          {"id":1,"web_name":"Haaland","first_name":"Erling","second_name":"Haaland","team":15,"element_type":4,
+          {"id":1,"web_name":"Haaland","first_name":"Erling","second_name":"Haaland","team":15,"element_type":4,"code":223094,
            "status":"a","news":"","minutes":1339,"starts":15,"goals_scored":13,"assists":0,
            "expected_goals":"11.51","expected_assists":"1.03","clean_sheets":4,"goals_conceded":20,
            "saves":0,"yellow_cards":1,"red_cards":0,"total_points":101},
@@ -34,9 +34,25 @@ public sealed class PlayerTests
         """;
         var http = new HttpClient(new StubHandler(json)) { BaseAddress = new Uri("https://example.test/") };
 
-        var player = Assert.Single(await new FantasyPremierLeagueClient(http).GetPlayersAsync(default));
+        var photo = new PlayerPhoto("https://example.test/h.jpg", 250, 300, "A. Snapper", "CC BY 4.0",
+            "https://example.test/File:h.jpg");
+        var photos = new PlayerPhotos(new Dictionary<int, PlayerPhoto> { [223094] = photo });
+
+        var player = Assert.Single(await new FantasyPremierLeagueClient(http, photos).GetPlayersAsync(default));
 
         Assert.Equal(new Player(1, "Haaland", "Erling Haaland", "Man City", "FWD", null,
-            1339, 15, 13, 0, 11.51, 1.03, 4, 20, 0, 1, 0, 101), player);
+            1339, 15, 13, 0, 11.51, 1.03, 4, 20, 0, 1, 0, 101, photo), player);
+    }
+
+    [Fact]
+    public void The_pictures_that_ship_can_all_be_credited_and_can_be_switched_off()
+    {
+        var haaland = PlayerPhotos.Load(enabled: true).Find(223094);
+
+        Assert.NotNull(haaland);
+        Assert.StartsWith("https://", haaland.Url);
+        Assert.NotEmpty(haaland.Author);
+        Assert.NotEmpty(haaland.License);
+        Assert.Null(PlayerPhotos.Load(enabled: false).Find(223094));
     }
 }

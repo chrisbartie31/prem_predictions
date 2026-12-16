@@ -28,11 +28,12 @@ bucket after each import. **That is the production branch**, so local changes ar
 |---|---|
 | `GET /api/matches` | Matches for the current gameweek (`?gameweek=5` for another) |
 | `GET /api/table` | The league table, cached for five minutes |
-| `GET /api/players` | Player stats for this season, cached for 30 minutes |
+| `GET /api/players` | Player stats and pictures for this season, cached for 30 minutes |
 | `GET /api/history/table?season=2003` | Final table for a past season, back to 1992-93 |
 | `GET /api/history/head-to-head?first=…&second=…` | Past meetings of two clubs |
 | `GET /api/competitions/{code}/matches` | Another league's current round (`?round=5` or `?round=LAST_16`), cached for five minutes |
 | `GET /api/competitions/{code}/table` | Its table. Codes: `ELC PD BL1 SA FL1 DED PPL BSA CL`; none of these can be predicted |
+| `GET /api/badges` | Club crests (`?competition=PD` for another league), cached for a day |
 | `POST /api/auth/register` | Sign up with `email` and `password` |
 | `POST /api/auth/login` | Returns an `accessToken`; send it as `Authorization: Bearer <token>` |
 | `GET /api/me`, `PUT /api/me` | Your profile; set your `displayName` |
@@ -63,6 +64,20 @@ Each private league plays its own knockout.
 Rounds and results are worked out from the saved picks and the match scores whenever they're asked for.
 
 Email confirmation and password reset emails are not set up yet.
+
+## Player pictures
+
+`photo` on each player is a freely licensed picture from Wikimedia Commons, with its `author`,
+`license` and Commons `page`, which any app showing it should display. It is `null` where there is
+none. The list lives in `src/PremLeague.Api/Football/player-photos.json`; rebuild it after a transfer
+window with `node scripts/update-player-photos.mjs`.
+
+To turn pictures off, set the environment variable `PlayerPhotos=false` and restart.
+
+## Club badges
+
+`/api/badges` passes on the crest addresses from football-data.org. Crests are the clubs' trademarks.
+To turn them off, set the environment variable `ClubBadges=false` and restart.
 
 ## Test it
 

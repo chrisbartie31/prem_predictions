@@ -36,6 +36,9 @@ builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(UseFootballDa
 builder.Services.AddHttpClient<IStandingsSource, FootballDataClient>(UseFootballData);
 builder.Services.AddHttpClient<ICompetitionSource, FootballDataClient>(UseFootballData);
 builder.Services.AddSingleton(typeof(CompetitionCache<>));
+builder.Services.AddHttpClient<IBadgeSource, FootballDataBadgeClient>(UseFootballData);
+builder.Services.AddSingleton<BadgeCache>();
+builder.Services.AddSingleton(PlayerPhotos.Load(builder.Configuration.GetValue("PlayerPhotos", true)));
 builder.Services.AddHttpClient<IPlayerSource, FantasyPremierLeagueClient>(client =>
 {
     client.BaseAddress = new Uri("https://fantasy.premierleague.com/api/");
@@ -133,6 +136,21 @@ app.MapGet("/api/players", async (SnapshotCache<Player> cache, IPlayerSource sou
     .RequireCors(publicData);
 
 app.MapHistoryEndpoints(publicData);
+
+// Club crests for a competition, ?competition=PD for another league. ClubBadges=false sends none.
+var clubBadges = app.Configuration.GetValue("ClubBadges", true);
+app.MapGet("/api/badges", async (string? competition, BadgeCache cache, IBadgeSource source, CancellationToken ct) =>
+{
+    competition ??= "PL";
+    if (!BadgeCache.Competitions.Contains(competition))
+        return Results.NotFound();
+    if (!clubBadges)
+        return Results.Ok(new Snapshot<ClubBadge>(DateTime.UtcNow, []));
+
+    return await cache.GetAsync(competition, source, ct) is { } badges
+        ? Results.Ok(badges)
+        : Results.Problem("Club badges aren't available right now.", statusCode: 503);
+}).RequireCors(publicData);
 
 // Other leagues, read from football-data.org when asked and never stored
 app.MapCompetitionEndpoints(publicData);
