@@ -1,3 +1,4 @@
+using PremLeague.Api.Competitions.Espn;
 using PremLeague.Api.Football;
 
 namespace PremLeague.Api.Competitions;
@@ -6,12 +7,27 @@ public static class CompetitionEndpoints
 {
     public static void MapCompetitionEndpoints(this WebApplication app, string corsPolicy)
     {
+        // Every competition the app can show, for its league picker
+        app.MapGet("/api/competitions", () => Results.Ok(EspnCatalog.Everything)).RequireCors(corsPolicy);
+
         var competitions = app.MapGroup("/api/competitions/{code}").RequireCors(corsPolicy);
 
         // The current round by default, or ?round=5 or ?round=LAST_16
         competitions.MapGet("/matches", async (string code, string? round, CompetitionCache<CompetitionMatch> cache,
-            ICompetitionSource source, TimeProvider clock, CancellationToken ct) =>
+            ICompetitionSource source, EspnCompetitionService espn, TimeProvider clock, CancellationToken ct) =>
         {
+            if (EspnCatalog.Find(code) is { } fromEspn)
+            {
+                try
+                {
+                    return Results.Ok(await espn.GetRoundAsync(fromEspn, round, ct));
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested && ex is EspnUnavailableException or System.Text.Json.JsonException)
+                {
+                    return Unavailable();
+                }
+            }
+
             if (!CompetitionList.Codes.Contains(code))
                 return Results.NotFound();
 
@@ -21,12 +37,13 @@ public static class CompetitionEndpoints
         });
 
         competitions.MapGet("/table", async (string code, CompetitionCache<TableRow> cache,
-            ICompetitionSource source, CancellationToken ct) =>
+            ICompetitionSource source, EspnCompetitionService espn, CancellationToken ct) =>
         {
-            if (!CompetitionList.Codes.Contains(code))
+            var fromEspn = EspnCatalog.Find(code);
+            if (fromEspn is null && !CompetitionList.Codes.Contains(code))
                 return Results.NotFound();
 
-            return await cache.GetAsync(code, source.GetTableAsync, ct) is { } table
+            return await cache.GetAsync(fromEspn?.Code ?? code, fromEspn is null ? source.GetTableAsync : espn.GetTableAsync, ct) is { } table
                 ? Results.Ok(table)
                 : Unavailable();
         });
