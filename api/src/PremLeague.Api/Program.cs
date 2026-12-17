@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.HttpOverrides;
+using PremLeague.Api.Accounts;
 using PremLeague.Api.Competitions;
 using PremLeague.Api.Competitions.Espn;
 using PremLeague.Api.Data;
@@ -90,6 +92,7 @@ builder.Services.AddScoped<LastOneStandingService>();
 builder.Services.AddDataProtection()
     .SetApplicationName("PremLeague")
     .PersistKeysToDbContext<LeagueDbContext>();
+builder.Services.AddAccountServices(builder.Configuration);
 builder.Services.AddAuthorization();
 builder.Services
     .AddIdentityApiEndpoints<AppUser>(o => o.User.RequireUniqueEmail = true)
@@ -114,6 +117,15 @@ await using (var db = new LeagueDbContext(migrationOptions))
 
 // For the host's health check. Deliberately doesn't touch the database, so it can't keep it awake.
 app.MapGet("/healthz", () => "ok");
+
+// Behind Render's proxy: the client's address (for rate limits) is the one the proxy appended
+var forwarded = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+};
+forwarded.KnownNetworks.Clear();
+forwarded.KnownProxies.Clear();
+app.UseForwardedHeaders(forwarded);
 
 // The built web page from ../web
 app.UseDefaultFiles();
@@ -178,6 +190,7 @@ app.MapCompetitionPlayerEndpoints(publicData);
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
 var accounts = app.MapGroup("").RequireCors(signedInApp);
 accounts.MapGroup("/api/auth").MapIdentityApi<AppUser>();
+accounts.MapAccountEndpoints();
 accounts.MapPlayerEndpoints();
 accounts.MapLeagueEndpoints();
 accounts.MapLastOneStandingEndpoints();
