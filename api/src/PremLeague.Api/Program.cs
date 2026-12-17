@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using PremLeague.Api.Competitions;
+using PremLeague.Api.Competitions.Espn;
 using PremLeague.Api.Data;
 using PremLeague.Api.Football;
 using PremLeague.Api.Games;
@@ -64,6 +65,13 @@ builder.Services.AddCors(o => o.AddPolicy(signedInApp, p => p.AllowAnyOrigin()
     .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Authorization", "Content-Type")));
 builder.Services.AddScoped<FixtureImporter>();
 builder.Services.AddMatchDetail();
+builder.Services.AddHttpClient<IEspnLeagues, EspnLeagueClient>(client =>
+{
+    client.BaseAddress = new Uri("https://site.api.espn.com/apis/site/v2/sports/soccer/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("TopCorner/1.0");
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddSingleton<EspnCompetitionService>();
 
 if (FixtureSnapshots.CreateClient(builder.Configuration) is { } storage)
 {
@@ -143,11 +151,15 @@ app.MapHistoryEndpoints(publicData);
 
 // Club crests for a competition, ?competition=PD for another league. ClubBadges=false sends none.
 var clubBadges = app.Configuration.GetValue("ClubBadges", true);
-app.MapGet("/api/badges", async (string? competition, BadgeCache cache, IBadgeSource source, CancellationToken ct) =>
+app.MapGet("/api/badges", async (string? competition, BadgeCache cache, IBadgeSource footballData,
+    EspnCompetitionService espn, CancellationToken ct) =>
 {
     competition ??= "PL";
-    if (!BadgeCache.Competitions.Contains(competition))
+    var fromEspn = EspnCatalog.Find(competition);
+    if (fromEspn is null && !BadgeCache.Competitions.Contains(competition))
         return Results.NotFound();
+    IBadgeSource source = fromEspn is null ? footballData : espn;
+    competition = fromEspn?.Code ?? competition;
     if (!clubBadges)
         return Results.Ok(new Snapshot<ClubBadge>(DateTime.UtcNow, []));
 
