@@ -9,7 +9,7 @@ namespace PremLeague.Api.Competitions.Espn;
 /// Monday-to-Sunday week the calendar puts matches in, and a round's matches are read a day at a time
 /// when asked for and then kept: briefly while the day is on or to come, for hours once it is over.
 /// </summary>
-public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock) : IBadgeSource
+public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock, bool photos = false) : IBadgeSource, ICompetitionPlayerSource
 {
     public static readonly TimeSpan CalendarFor = TimeSpan.FromHours(6);
     public static readonly TimeSpan LiveFor = TimeSpan.FromMinutes(1);
@@ -64,6 +64,10 @@ public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock) : IBa
 
     public async Task<IReadOnlyList<TableRow>> GetTableAsync(string code, CancellationToken ct) =>
         EspnCompetitionParser.ParseTable(await espn.GetStandingsJsonAsync(Require(code).Slug, ct));
+
+    /// <summary>Top scorers and assist makers. Photos are only sent when switched on (see EspnPhotos in the configuration).</summary>
+    public async Task<IReadOnlyList<CompetitionPlayer>> GetCompetitionPlayersAsync(string code, CancellationToken ct) =>
+        EspnCompetitionParser.ParsePlayers(await espn.GetLeadersJsonAsync(Require(code).Slug, ct), photos);
 
     public async Task<IReadOnlyList<ClubBadge>> GetBadgesAsync(string code, CancellationToken ct) =>
         EspnCompetitionParser.ParseBadges(await espn.GetTeamsJsonAsync(Require(code).Slug, ct));

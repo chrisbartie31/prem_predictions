@@ -116,6 +116,7 @@ public sealed class EspnCompetitionTests
         public Task<string> GetCalendarJsonAsync(string slug, CancellationToken ct) { Ask("calendar " + slug); return Task.FromResult(slug == "eng.fa" ? CupCalendarJson : Calendar); }
         public Task<string> GetDayJsonAsync(string slug, DateOnly d, CancellationToken ct) { Ask($"day {slug} {d:yyyyMMdd}"); return Task.FromResult(day(d)); }
         public Task<string> GetSeasonJsonAsync(string slug, int year, CancellationToken ct) { Ask($"season {slug} {year}"); return Task.FromResult(CupSeason); }
+        public Task<string> GetLeadersJsonAsync(string slug, CancellationToken ct) => Task.FromResult(Leaders);
         public Task<string> GetStandingsJsonAsync(string slug, CancellationToken ct) => Task.FromResult(Standings);
         public Task<string> GetTeamsJsonAsync(string slug, CancellationToken ct) => Task.FromResult("{}");
     }
@@ -209,6 +210,42 @@ public sealed class EspnCompetitionTests
         Assert.Contains(EspnCatalog.Everything, c => c is { Code: "FAC", Country: "England", HasTable: false });
         Assert.Contains(EspnCatalog.Everything, c => c is { Code: "L1", HasTable: true });
         Assert.Contains(EspnCatalog.Everything, c => c is { Code: "PL", HasTable: true });
+    }
+
+    private const string Leaders = """
+        {"stats":[
+          {"name":"goalsLeaders","leaders":[
+            {"athlete":{"id":"212351","displayName":"Aaron Collins","headshot":{"href":"https://a.espncdn.com/i/headshots/soccer/players/full/212351.png"},
+              "team":{"displayName":"Milton Keynes Dons"},
+              "statistics":[{"name":"appearances","value":18.0},{"name":"totalGoals","value":15.0},{"name":"goalAssists","value":4.0}]}}]},
+          {"name":"assistsLeaders","leaders":[
+            {"athlete":{"id":"401428","displayName":"Kyreece Lisbie","team":{"displayName":"Colchester"},
+              "statistics":[{"name":"appearances","value":17.0},{"name":"totalGoals","value":6.0},{"name":"goalAssists","value":7.0}]}},
+            {"athlete":{"id":"212351","displayName":"Aaron Collins","team":{"displayName":"Milton Keynes Dons"},
+              "statistics":[{"name":"totalGoals","value":15.0}]}}]}]}
+        """;
+
+    [Fact]
+    public void Players_merge_the_scorer_and_assist_lists_and_photos_are_off_unless_asked_for()
+    {
+        var off = EspnCompetitionParser.ParsePlayers(Leaders, photos: false);
+        Assert.Equal(["Aaron Collins", "Kyreece Lisbie"], off.Select(p => p.Name));
+        var top = off[0];
+        Assert.Equal((212351, "Milton Keynes Dons", 15, 4, 18, null), (top.Id, top.TeamName, top.Goals, top.Assists, top.PlayedMatches, top.Photo));
+        Assert.Null(top.Penalties);
+        Assert.Null(top.Position);
+
+        var on = EspnCompetitionParser.ParsePlayers(Leaders, photos: true);
+        Assert.Equal("https://a.espncdn.com/i/headshots/soccer/players/full/212351.png", on[0].Photo!.Url);
+        Assert.Null(on[1].Photo);
+    }
+
+    [Fact]
+    public async Task The_service_serves_players_for_an_espn_code()
+    {
+        var service = new EspnCompetitionService(new FakeEspn(_ => Day()), TimeProvider.System);
+        var players = await service.GetCompetitionPlayersAsync("L1", default);
+        Assert.Equal(2, players.Count);
     }
 
     [Fact]

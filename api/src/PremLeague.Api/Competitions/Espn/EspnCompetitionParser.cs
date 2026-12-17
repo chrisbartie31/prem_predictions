@@ -102,6 +102,69 @@ public static class EspnCompetitionParser
         return matches;
     }
 
+
+    /// <summary>What the top of an ESPN match summary says about the match itself.</summary>
+    public record MatchHeader(string LeagueSlug, string Status, DateTime KickoffUtc, string HomeTeam, string AwayTeam,
+        int? HomeScore, int? AwayScore);
+
+    public static MatchHeader? ParseMatchHeader(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        JsonElement? root = doc.RootElement;
+        var header = root.Get("header");
+        var comp = header.Path("competitions").Items().FirstOrDefault();
+        var competitors = comp.Get("competitors").Items().ToList();
+        var home = competitors.FirstOrDefault(c => c.Get("homeAway").Str() == "home");
+        var away = competitors.FirstOrDefault(c => c.Get("homeAway").Str() == "away");
+        if (header.Path("league", "slug").Str() is not { } slug || comp.Get("date").Str() is not { } date
+            || !DateTime.TryParse(date, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var kickoff)
+            || home.ValueKind == JsonValueKind.Undefined || away.ValueKind == JsonValueKind.Undefined
+            || TeamName(home) is not { } homeName || TeamName(away) is not { } awayName)
+            return null;
+
+        var status = StatusOf(((JsonElement?)comp).Path("status", "type"));
+        var started = status is not ("TIMED" or "POSTPONED" or "CANCELLED");
+        return new MatchHeader(slug, status, kickoff, homeName, awayName,
+            started ? ((JsonElement?)home).Get("score").Int() : null, started ? ((JsonElement?)away).Get("score").Int() : null);
+    }
+
+    /// <summary>
+    /// Top scorers and assist makers from the league's statistics page, merged by player. ESPN lists the
+    /// top 50 of each, so a player is there if they are in either. It has no position or penalty count.
+    /// </summary>
+    public static IReadOnlyList<CompetitionPlayer> ParsePlayers(string json, bool photos)
+    {
+        using var doc = JsonDocument.Parse(json);
+        JsonElement? root = doc.RootElement;
+        var found = new Dictionary<int, CompetitionPlayer>();
+        foreach (var category in root.Get("stats").Items())
+            foreach (var leader in category.Get("leaders").Items())
+            {
+                JsonElement? athlete = ((JsonElement?)leader).Get("athlete");
+                if (athlete.Get("id").Int() is not { } id || athlete.Get("displayName").Str() is not { } name || found.ContainsKey(id)
+                    || athlete.Path("team", "displayName").Str() is not { } team)
+                    continue;
+
+                var stats = athlete.Get("statistics").Items()
+                    .Where(s => s.Get("name").Str() is not null && s.Get("value").Num() is not null)
+                    .GroupBy(s => s.Get("name").Str()!)
+                    .ToDictionary(g => g.Key, g => (int)g.First().Get("value").Num()!.Value);
+                PlayerPhoto? photo = photos && athlete.Path("headshot", "href").Str() is { } url
+                    ? new PlayerPhoto(url, 600, 436) : null;
+
+                found[id] = new CompetitionPlayer(id, name, name, team, team, null, null, null, null,
+                    stats.GetValueOrDefault("totalGoals"), stats.GetValueOrDefault("goalAssists"),
+                    null, null, null, null, null, null, null, null, null,
+                    stats.TryGetValue("appearances", out var played) ? played : null, photo);
+            }
+
+        return found.Values
+            .OrderByDescending(p => p.Goals).ThenByDescending(p => p.Assists)
+            .ThenBy(p => p.PlayedMatches).ThenBy(p => p.Name)
+            .ToList();
+    }
+
     /// <summary>ESPN's status as football-data.org words it.</summary>
     public static string StatusOf(JsonElement? type)
     {

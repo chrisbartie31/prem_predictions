@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using PremLeague.Api.Competitions.Espn;
 using PremLeague.Api.Football;
 
 namespace PremLeague.Api.Competitions;
@@ -49,18 +50,19 @@ public static class CompetitionPlayerEndpoints
     /// <summary>GET /api/competitions/{code}/players: { updatedUtc, rows }, like /api/players.</summary>
     public static void MapCompetitionPlayerEndpoints(this WebApplication app, string corsPolicy) =>
         app.MapGet("/api/competitions/{code}/players", async (string code, CompetitionPlayerCache cache,
-            ICompetitionPlayerSource source, SnapshotCache<Player> premierLeague, IPlayerSource premierLeagueSource,
-            CancellationToken ct) =>
+            ICompetitionPlayerSource source, EspnCompetitionService espn, SnapshotCache<Player> premierLeague,
+            IPlayerSource premierLeagueSource, CancellationToken ct) =>
         {
             if (code == "PL")
                 return await premierLeague.GetAsync(premierLeagueSource.GetPlayersAsync, ct) is { } all
                     ? Results.Ok(new Snapshot<CompetitionPlayer>(all.UpdatedUtc, all.Rows.Select(CompetitionPlayer.From).ToList()))
                     : Unavailable();
 
-            if (!CompetitionList.Codes.Contains(code))
+            var fromEspn = EspnCatalog.Find(code);
+            if (fromEspn is null && !CompetitionList.Codes.Contains(code))
                 return Results.NotFound();
 
-            return await cache.GetAsync(code, source, ct) is { } players ? Results.Ok(players) : Unavailable();
+            return await cache.GetAsync(fromEspn?.Code ?? code, fromEspn is null ? source : espn, ct) is { } players ? Results.Ok(players) : Unavailable();
         }).RequireCors(corsPolicy);
 
     private static IResult Unavailable() =>
