@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using PremLeague.Api.Competitions.Espn;
 
 namespace PremLeague.Api.MatchDetail;
 
@@ -59,6 +60,10 @@ public class MatchDetailService(IFootballDataMatches footballData, IEspnMatches 
 
     private async Task<(DetailResult, TimeSpan)> BuildAsync(int id, CancellationToken ct)
     {
+        // ESPN's own matches (the ESPN competitions) are never in football-data.org
+        if (id >= EspnCompetitionParser.IdOffset)
+            return await BuildEspnAsync(id, ct);
+
         var json = await footballData.GetMatchJsonAsync(id, ct);
         if (json is null)
             return (new DetailResult(DetailOutcome.NotFound), UpcomingFor);
@@ -109,6 +114,31 @@ public class MatchDetailService(IFootballDataMatches footballData, IEspnMatches 
 
         var keepFor = fd.Status is "IN_PLAY" or "PAUSED" or "LIVE" or "EXTRA_TIME" or "PENALTY_SHOOTOUT" ? LiveFor
             : started ? (complete ? FinishedFor : IncompleteFor)
+            : UpcomingFor;
+        return (new DetailResult(DetailOutcome.Found, detail), keepFor);
+    }
+
+    /// <summary>
+    /// A match from an ESPN competition. Its id is ESPN's event id plus <see cref="EspnCompetitionParser.IdOffset"/>.
+    /// ESPN's summary answers under any league name and says in its header which league the match is in, so
+    /// no lookup from id to league is needed (and ids served before a restart keep working).
+    /// </summary>
+    private async Task<(DetailResult, TimeSpan)> BuildEspnAsync(int id, CancellationToken ct)
+    {
+        var json = await espn.GetSummaryJsonAsync(EspnCatalog.All[0].Slug, $"{id - EspnCompetitionParser.IdOffset}", ct);
+        if (json is null || EspnCompetitionParser.ParseMatchHeader(json) is not { } header
+            || EspnCatalog.All.FirstOrDefault(c => c.Slug == header.LeagueSlug) is not { } competition)
+            return (new DetailResult(DetailOutcome.NotFound), UpcomingFor);
+
+        var summary = EspnParser.ParseSummary(json);
+        var events = summary is { Events.Count: > 0 } ? summary.Events : null;
+        var stats = summary is { Stats.Count: > 0 } ? summary.Stats : null;
+        var detail = new MatchDetail(id, competition.Code, header.Status, header.KickoffUtc, header.HomeTeam, header.AwayTeam,
+            header.HomeScore, header.AwayScore, events, summary?.Lineups, stats, ["espn"]);
+
+        var started = header.Status is "IN_PLAY" or "PAUSED" or "FINISHED" or "AWARDED";
+        var keepFor = header.Status is "IN_PLAY" or "PAUSED" ? LiveFor
+            : started ? (events is not null && summary?.Lineups is not null && stats is not null ? FinishedFor : IncompleteFor)
             : UpcomingFor;
         return (new DetailResult(DetailOutcome.Found, detail), keepFor);
     }

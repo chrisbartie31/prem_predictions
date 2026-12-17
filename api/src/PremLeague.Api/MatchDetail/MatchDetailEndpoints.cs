@@ -32,15 +32,12 @@ public static class MatchDetailEndpoints
     /// <summary>GET /api/matches/{id}/detail and /api/competitions/{code}/matches/{id}/detail</summary>
     public static void MapMatchDetailEndpoints(this WebApplication app, string corsPolicy)
     {
-        // ESPN-only competitions have no football-data.org match to look up, so don't spend a request asking
         app.MapGet("/api/matches/{id:int}/detail", (int id, MatchDetailService service, CancellationToken ct) =>
-            id >= Competitions.Espn.EspnCompetitionParser.IdOffset
-                ? Task.FromResult(Results.NotFound())
-                : Detail(service, id, null, ct)).RequireCors(corsPolicy);
+            Detail(service, id, null, ct)).RequireCors(corsPolicy);
 
         app.MapGet("/api/competitions/{code}/matches/{id:int}/detail",
             (string code, int id, MatchDetailService service, CancellationToken ct) =>
-                BadgeCache.Competitions.Contains(code)
+                BadgeCache.Competitions.Contains(code) || Competitions.Espn.EspnCatalog.Find(code) is not null
                     ? Detail(service, id, code, ct)
                     : Task.FromResult(Results.NotFound())).RequireCors(corsPolicy);
     }

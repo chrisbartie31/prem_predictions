@@ -71,7 +71,9 @@ builder.Services.AddHttpClient<IEspnLeagues, EspnLeagueClient>(client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd("TopCorner/1.0");
     client.Timeout = TimeSpan.FromSeconds(10);
 });
-builder.Services.AddSingleton<EspnCompetitionService>();
+// ESPN's headshots aren't licensed to us, so they stay off unless EspnPhotos is set to true
+builder.Services.AddSingleton(services => new EspnCompetitionService(services.GetRequiredService<IEspnLeagues>(),
+    services.GetRequiredService<TimeProvider>(), builder.Configuration.GetValue("EspnPhotos", false)));
 
 if (FixtureSnapshots.CreateClient(builder.Configuration) is { } storage)
 {

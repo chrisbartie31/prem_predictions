@@ -16,6 +16,9 @@ public interface IEspnLeagues
 
     Task<string> GetStandingsJsonAsync(string slug, CancellationToken ct);
     Task<string> GetTeamsJsonAsync(string slug, CancellationToken ct);
+
+    /// <summary>The league's statistics page: its top goal scorers and assist makers.</summary>
+    Task<string> GetLeadersJsonAsync(string slug, CancellationToken ct);
 }
 
 public class EspnUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
@@ -36,6 +39,8 @@ public class EspnLeagueClient(HttpClient http) : IEspnLeagues
     // Standings live under /apis/v2 rather than /apis/site/v2
     public Task<string> GetStandingsJsonAsync(string slug, CancellationToken ct) =>
         GetAsync($"https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings", ct);
+
+    public Task<string> GetLeadersJsonAsync(string slug, CancellationToken ct) => GetAsync($"{slug}/statistics", ct);
 
     public Task<string> GetTeamsJsonAsync(string slug, CancellationToken ct) => GetAsync($"{slug}/teams?limit=100", ct);
 
