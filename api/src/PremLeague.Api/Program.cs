@@ -6,6 +6,7 @@ using PremLeague.Api.Football;
 using PremLeague.Api.Games;
 using PremLeague.Api.History;
 using PremLeague.Api.Leagues;
+using PremLeague.Api.MatchDetail;
 using PremLeague.Api.Predictions;
 
 // Locally, pick up the Neon credentials that `neon env pull` writes to the project root
@@ -62,6 +63,7 @@ const string signedInApp = "signed-in-app";
 builder.Services.AddCors(o => o.AddPolicy(signedInApp, p => p.AllowAnyOrigin()
     .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Authorization", "Content-Type")));
 builder.Services.AddScoped<FixtureImporter>();
+builder.Services.AddMatchDetail();
 
 if (FixtureSnapshots.CreateClient(builder.Configuration) is { } storage)
 {
@@ -156,6 +158,7 @@ app.MapGet("/api/badges", async (string? competition, BadgeCache cache, IBadgeSo
 
 // Other leagues, read from football-data.org when asked and never stored
 app.MapCompetitionEndpoints(publicData);
+app.MapMatchDetailEndpoints(publicData);
 app.MapCompetitionPlayerEndpoints(publicData);
 
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
