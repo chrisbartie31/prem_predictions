@@ -44,10 +44,47 @@ bucket after each import. **That is the production branch**, so local changes ar
 | `GET /api/leagues/{id}/leaderboard` | A league's standings (members only) |
 | `DELETE /api/leagues/{id}/membership` | Leave a league |
 | `PUT /api/me/predictions/{matchId}` | Save `homeGoals` and `awayGoals`; returns 409 once the match has started |
+| `GET /api/push/key` | The VAPID public key for `pushManager.subscribe` (503 `push-not-configured` if unset) |
+| `POST /api/push/subscribe` | Save a PushSubscription and what to follow (see Notifications) |
+| `POST /api/push/unsubscribe` | Remove one by `endpoint` |
 | `GET /api/leagues/{id}/last-one-standing` | The league's Last one standing game (members only) |
 | `PUT /api/leagues/{id}/last-one-standing/pick` | Pick a `team` for a `gameweek`; returns 409 once picks close |
 
 Scoring: 3 points for the exact score, 1 for the right result.
+
+### Notifications (Web Push)
+
+Followers of a team get a notification at kick-off, on each goal and at full time (Premier League only for now;
+`IPushCompetition` is the hook for other leagues). No sign-in: the app keeps favourites on the device and sends them here.
+
+```
+POST /api/push/subscribe
+{ "endpoint": "https://fcm.googleapis.com/...", "keys": { "p256dh": "...", "auth": "..." },
+  "teams": ["Arsenal FC", "Chelsea FC"],                       // names as the API writes them
+  "events": { "kickoff": true, "goal": true, "fullTime": true } }   // optional, all default to true
+-> 200 { "created": true, "teams": [...], "events": { ... } }     // calling again for the same endpoint updates it
+-> 400 { "code": "invalid-subscription", "message": "..." } | 429 { "code": "rate-limited" } | 503 { "code": "push-not-configured" }
+POST /api/push/unsubscribe  { "endpoint": "..." }  -> 200 { "removed": true|false }
+```
+
+The service worker receives `{ title, body, url: "/", tag: "<matchId>-<event>", matchId, teams: [home, away], competition }`.
+Endpoints must be https and from a known push service (Chrome/Edge/Android `fcm.googleapis.com`, Firefox
+`push.services.mozilla.com`, Apple `push.apple.com`, Windows `notify.windows.com`); set `Push__AllowAnyHost=true` to
+accept others. At most 30 subscribe calls per address per hour (`Push__MaxSubscribesPerIpPerHour`), 30 teams each, 5000 in total.
+Subscriptions the push service reports as 404/410 are deleted. On an iPhone, web push only works once the site has been
+added to the Home Screen.
+
+Set `Push__PublicKey`, `Push__PrivateKey` and `Push__Subject` (a `mailto:` or `https://` address). Make a key pair with:
+
+```
+dotnet run --project api/src/PremLeague.Api -- generate-vapid-keys
+```
+
+How it works: the sender reads the matches `FixtureSyncService` already stores, and every minute while a match is live (or
+due to have started) it asks the same importer for fresh scores: one football-data.org request a minute. Otherwise it only
+wakes before the next kick-off (at most every 10 minutes). Every event is written to `SentNotifications` before it is sent, so
+a restart or deploy never repeats one, and the first pass after deploy records matches already underway or finished without
+notifying. Goal notifications name the scoring side, not the player: football-data's match list has no scorers.
 
 ### Last one standing
 

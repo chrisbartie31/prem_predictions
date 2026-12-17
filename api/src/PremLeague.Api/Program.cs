@@ -11,6 +11,9 @@ using PremLeague.Api.History;
 using PremLeague.Api.Leagues;
 using PremLeague.Api.MatchDetail;
 using PremLeague.Api.Predictions;
+using PremLeague.Api.Push;
+
+if (PushSetup.TryRunCommand(args)) return; // generate-vapid-keys
 
 // Locally, pick up the Neon credentials that `neon env pull` writes to the project root
 if (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development"
@@ -87,6 +90,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PredictionService>();
 builder.Services.AddScoped<LeagueService>();
 builder.Services.AddScoped<LastOneStandingService>();
+builder.Services.AddPush(builder.Configuration);
 // Sign-in tokens are encrypted with these keys. Keeping them in the database means a redeploy
 // or restart on a host with a temporary disk doesn't sign everyone out.
 builder.Services.AddDataProtection()
@@ -194,6 +198,7 @@ accounts.MapAccountEndpoints();
 accounts.MapPlayerEndpoints();
 accounts.MapLeagueEndpoints();
 accounts.MapLastOneStandingEndpoints();
+app.MapPushEndpoints(signedInApp);
 
 app.Run();
 
