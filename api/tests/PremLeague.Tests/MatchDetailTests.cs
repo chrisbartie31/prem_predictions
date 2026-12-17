@@ -88,14 +88,15 @@ public sealed class MatchDetailTests
         }
     }
 
-    private sealed class FakeEspn(string? scoreboard, string? summary) : IEspnMatches
+    private sealed class FakeEspn(string? scoreboard, string? summary, string? dayWithMatch = null) : IEspnMatches
     {
         public List<string> Asked { get; } = [];
 
-        public Task<string?> GetScoreboardJsonAsync(string league, DateOnly from, DateOnly to, CancellationToken ct)
+        // Like ESPN, only a single day is understood; with dayWithMatch set, other days are empty
+        public Task<string?> GetScoreboardJsonAsync(string league, DateOnly day, CancellationToken ct)
         {
-            Asked.Add($"scoreboard {league} {from:yyyyMMdd}-{to:yyyyMMdd}");
-            return Task.FromResult(scoreboard);
+            Asked.Add($"scoreboard {league} {day:yyyyMMdd}");
+            return Task.FromResult(dayWithMatch is null || dayWithMatch == $"{day:yyyyMMdd}" ? scoreboard : """{"events":[]}""");
         }
 
         public Task<string?> GetSummaryJsonAsync(string league, string eventId, CancellationToken ct)
@@ -137,7 +138,7 @@ public sealed class MatchDetailTests
         var espn = new FakeEspn(Scoreboard, Summary);
         var d = (await Service(new FakeFootballData(ThinMatch), espn).GetAsync(500, default)).Detail!;
 
-        Assert.Equal(["scoreboard eng.1 20261212-20261214", "summary eng.1 901"], espn.Asked);
+        Assert.Equal(["scoreboard eng.1 20261213", "summary eng.1 901"], espn.Asked);
         Assert.Equal(["football-data.org", "espn"], d.Sources);
         Assert.Equal("Arsenal FC", d.HomeTeam);
 
@@ -156,6 +157,44 @@ public sealed class MatchDetailTests
         Assert.Equal(2, d.Stats!.Single(s => s.Key == "shotsOnTarget").Away);
         var accuracy = d.Stats!.Single(s => s.Key == "passAccuracy");
         Assert.Equal((80, 60), (accuracy.Home, accuracy.Away));
+    }
+
+    // Real shape: football-data.org says "Fulham FC" and "Brentford FC", ESPN "Fulham" and "Brentford"
+    private const string FulhamBrentford = """
+    {"id":560691,"utcDate":"2026-12-12T15:00:00Z","status":"FINISHED","competition":{"code":"PL"},
+     "homeTeam":{"id":63,"name":"Fulham FC","shortName":"Fulham","tla":"FUL"},
+     "awayTeam":{"id":402,"name":"Brentford FC","shortName":"Brentford","tla":"BRE"},
+     "score":{"fullTime":{"home":0,"away":2}}}
+    """;
+
+    private const string RealScoreboard = """
+    {"events":[
+      {"id":"401879206","date":"2026-12-12T15:00Z","competitions":[{"competitors":[
+        {"id":"370","homeAway":"home","team":{"id":"370","displayName":"Fulham","shortDisplayName":"Fulham","name":"Fulham","location":"Fulham"}},
+        {"id":"337","homeAway":"away","team":{"id":"337","displayName":"Brentford","shortDisplayName":"Brentford","name":"Brentford","location":"Brentford"}}]}]}]}
+    """;
+
+    [Fact]
+    public async Task Fulham_v_Brentford_is_found_on_its_own_day_with_one_single_day_request()
+    {
+        var espn = new FakeEspn(RealScoreboard, Summary.Replace("\"359\"", "\"370\"").Replace("\"349\"", "\"337\""), "20261212");
+        var d = (await Service(new FakeFootballData(FulhamBrentford), espn).GetAsync(560691, default)).Detail!;
+
+        Assert.Equal(["scoreboard eng.1 20261212", "summary eng.1 401879206"], espn.Asked);
+        Assert.Equal(["football-data.org", "espn"], d.Sources);
+        Assert.NotNull(d.Events);
+        Assert.NotNull(d.Lineups);
+        Assert.NotNull(d.Stats);
+    }
+
+    [Fact]
+    public async Task A_match_listed_on_the_next_day_in_espn_is_still_found()
+    {
+        var espn = new FakeEspn(RealScoreboard, Summary.Replace("\"359\"", "\"370\"").Replace("\"349\"", "\"337\""), "20261213");
+        var d = (await Service(new FakeFootballData(FulhamBrentford), espn).GetAsync(560691, default)).Detail!;
+
+        Assert.Equal(["scoreboard eng.1 20261212", "scoreboard eng.1 20261211", "scoreboard eng.1 20261213", "summary eng.1 401879206"], espn.Asked);
+        Assert.Contains("espn", d.Sources);
     }
 
     [Fact]
@@ -182,7 +221,7 @@ public sealed class MatchDetailTests
 
     private sealed class ThrowingEspn : IEspnMatches
     {
-        public Task<string?> GetScoreboardJsonAsync(string league, DateOnly from, DateOnly to, CancellationToken ct) =>
+        public Task<string?> GetScoreboardJsonAsync(string league, DateOnly day, CancellationToken ct) =>
             throw new HttpRequestException("down");
         public Task<string?> GetSummaryJsonAsync(string league, string eventId, CancellationToken ct) =>
             throw new HttpRequestException("down");

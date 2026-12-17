@@ -117,11 +117,19 @@ public class MatchDetailService(IFootballDataMatches footballData, IEspnMatches 
     {
         try
         {
+            // The kickoff day first; a late kick-off can sit on the next day (or the earlier one) in ESPN's local dates
             var day = DateOnly.FromDateTime(fd.KickoffUtc);
-            if (await espn.GetScoreboardJsonAsync(league, day.AddDays(-1), day.AddDays(1), ct) is not { } board)
-                return null;
+            EspnEvent? match = null;
+            foreach (var d in new[] { day, day.AddDays(-1), day.AddDays(1) })
+            {
+                if (await espn.GetScoreboardJsonAsync(league, d, ct) is not { } board)
+                    continue;
+                match = EspnParser.Find(EspnParser.ParseScoreboard(board), fd.KickoffUtc, fd.HomeNames, fd.AwayNames);
+                if (match is not null)
+                    break;
+            }
 
-            if (EspnParser.Find(EspnParser.ParseScoreboard(board), fd.KickoffUtc, fd.HomeNames, fd.AwayNames) is not { } match)
+            if (match is null)
             {
                 logger.LogInformation("No ESPN match for {Home} v {Away}", fd.HomeTeam, fd.AwayTeam);
                 return null;

@@ -11,8 +11,8 @@ public interface IFootballDataMatches
 /// <summary>Raw JSON from ESPN's unofficial public site API. Null means nothing was found.</summary>
 public interface IEspnMatches
 {
-    /// <summary>The day's matches in a league, from <paramref name="from"/> to <paramref name="to"/> inclusive.</summary>
-    Task<string?> GetScoreboardJsonAsync(string league, DateOnly from, DateOnly to, CancellationToken ct);
+    /// <summary>One day's matches in a league. ESPN answers 400 to a date range, so it is one day at a time.</summary>
+    Task<string?> GetScoreboardJsonAsync(string league, DateOnly day, CancellationToken ct);
 
     Task<string?> GetSummaryJsonAsync(string league, string eventId, CancellationToken ct);
 }
@@ -44,8 +44,8 @@ public class FootballDataMatchClient(HttpClient http, RateGate gate) : IFootball
 /// </summary>
 public class EspnClient(HttpClient http) : IEspnMatches
 {
-    public Task<string?> GetScoreboardJsonAsync(string league, DateOnly from, DateOnly to, CancellationToken ct) =>
-        GetAsync($"{league}/scoreboard?limit=100&dates={from:yyyyMMdd}-{to:yyyyMMdd}", ct);
+    public Task<string?> GetScoreboardJsonAsync(string league, DateOnly day, CancellationToken ct) =>
+        GetAsync($"{league}/scoreboard?limit=100&dates={day:yyyyMMdd}", ct);
 
     public Task<string?> GetSummaryJsonAsync(string league, string eventId, CancellationToken ct) =>
         GetAsync($"{league}/summary?event={Uri.EscapeDataString(eventId)}", ct);
