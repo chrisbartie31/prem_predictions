@@ -11,6 +11,21 @@ Both have free plans.
    `.env.local`, and put your football-data.org key into `FootballData__ApiKey`.
 5. Deploy, then open the address Render gives you. The database tables are created on first start.
 
+## Notifications (Web Push)
+
+Optional. Without these three settings the push endpoints answer 503 `push-not-configured` and nothing is sent.
+
+1. Make a key pair (any machine with the .NET SDK): `dotnet run --project api/src/PremLeague.Api -- generate-vapid-keys`
+2. On Render, add environment variables to the web service:
+   - `Push__PublicKey`: the public key it prints
+   - `Push__PrivateKey`: the private key (secret; never commit it, and keep it: a new key invalidates every subscription)
+   - `Push__Subject`: `mailto:you@yourdomain` or an `https://` address you own
+3. Redeploy. The migration adds two tables (`PushSubscriptions`, `SentNotifications`).
+
+Optional: `Push__MaxSubscribesPerIpPerHour` (default 30) and `Push__AllowAnyHost` (default false).
+On an iPhone, web push only works once the site is added to the Home Screen. On the free plan the service sleeps without
+visitors, so notifications only go out while it is awake: a keep-alive ping or a paid instance is needed for reliable alerts.
+
 ## What the free plans mean
 
 Check the current limits on each site; they change.

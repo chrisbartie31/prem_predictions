@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using PremLeague.Api.Push;
 
 namespace PremLeague.Api.Data;
 
@@ -11,11 +12,14 @@ public class LeagueDbContext(DbContextOptions<LeagueDbContext> options) : Identi
     public DbSet<League> Leagues => Set<League>();
     public DbSet<LeagueMember> LeagueMembers => Set<LeagueMember>();
     public DbSet<LastOneStandingPick> LastOneStandingPicks => Set<LastOneStandingPick>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<SentNotification> SentNotifications => Set<SentNotification>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        PushModel.Configure(modelBuilder);
 
         modelBuilder.Entity<Match>().Property(m => m.Id).ValueGeneratedNever();
         modelBuilder.Entity<Match>().HasIndex(m => m.Gameweek);

@@ -1,0 +1,99 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using PremLeague.Api.Data;
+
+namespace PremLeague.Api.Push;
+
+/// <summary>One pass over a competition's matches: records what is new and notifies the followers.</summary>
+public class PushNotifier(LeagueDbContext db, IPushSender sender, TimeProvider clock, ILogger<PushNotifier> logger)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<PassResult> RunAsync(string competition, IReadOnlyList<PushMatch> matches, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var recorded = (await db.SentNotifications.Where(s => s.Competition == competition).ToListAsync(ct))
+            .ToLookup(s => s.MatchId);
+
+        // First run for this competition (a fresh deploy): matches already underway or over are recorded
+        // silently, so nobody is told about things that happened before notifications existed.
+        if (!recorded[0].Any(r => r.Event == PushEvents.Seeded))
+        {
+            foreach (var match in matches)
+                foreach (var e in MatchEvents.Detect(match, [], now, seeding: true))
+                    db.SentNotifications.Add(Record(competition, match.Id, e, now));
+            db.SentNotifications.Add(Record(competition, 0, new DetectedEvent(PushEvents.Seeded, "", false), now));
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Recorded the current {Competition} matches without notifying", competition);
+            return Summarise(matches, now);
+        }
+
+        List<PushSubscription>? subscribers = null;
+        var gone = new HashSet<Guid>();
+        foreach (var match in matches)
+        {
+            foreach (var e in MatchEvents.Detect(match, recorded[match.Id].ToList(), now))
+            {
+                // Write first, send second: if anything fails after this, the worst case is a missed
+                // notification, never a repeated one. The unique index also stops two instances both sending.
+                var row = Record(competition, match.Id, e, now);
+                db.SentNotifications.Add(row);
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateException)
+                {
+                    db.Entry(row).State = EntityState.Detached;
+                    continue;
+                }
+
+                if (!e.Notify) continue;
+                subscribers ??= await db.PushSubscriptions.AsNoTracking().ToListAsync(ct);
+                var targets = subscribers.Where(s => !gone.Contains(s.Id) && s.Wants(e.Event)
+                    && s.Follows(match.HomeTeam, match.AwayTeam)).ToList();
+                if (targets.Count == 0) continue;
+
+                var payload = Payload(match, e);
+                logger.LogInformation("Sending {Event} for {Competition} match {MatchId} to {Count} subscribers",
+                    e.Event, competition, match.Id, targets.Count);
+                var outcomes = await Task.WhenAll(targets.Select(async s => (s.Id, await sender.SendAsync(s, payload, ct))));
+                foreach (var (id, outcome) in outcomes)
+                    if (outcome == PushOutcome.Gone) gone.Add(id);
+            }
+        }
+
+        if (gone.Count > 0)
+        {
+            var ids = gone.ToList();
+            await db.PushSubscriptions.Where(s => ids.Contains(s.Id)).ExecuteDeleteAsync(ct);
+            logger.LogInformation("Removed {Count} expired push subscriptions", gone.Count);
+        }
+
+        return Summarise(matches, now);
+    }
+
+    public static string Payload(PushMatch match, DetectedEvent e)
+    {
+        var (title, body) = MatchEvents.Describe(match, e);
+        // Premier League ids are bare ("123-goal"); other competitions are prefixed so ids can't collide
+        var tag = match.Competition == "PL" ? $"{match.Id}-{e.Event}" : $"{match.Competition}-{match.Id}-{e.Event}";
+        return JsonSerializer.Serialize(new
+        {
+            title, body, url = "/", tag, matchId = match.Id, teams = new[] { match.HomeTeam, match.AwayTeam },
+            competition = match.Competition,
+        }, Json);
+    }
+
+    private static SentNotification Record(string competition, int matchId, DetectedEvent e, DateTime now) =>
+        new() { Competition = competition, MatchId = matchId, Event = e.Event, Score = e.Score, SentUtc = now };
+
+    private static PassResult Summarise(IReadOnlyList<PushMatch> matches, DateTime now) =>
+        new(matches.Any(m => m.IsLive
+                || m.Status is "TIMED" or "SCHEDULED" && m.KickoffUtc <= now.AddMinutes(1) && m.KickoffUtc > now.AddHours(-3)),
+            matches.Where(m => m.Status is "TIMED" or "SCHEDULED" && m.KickoffUtc > now)
+                .Select(m => (DateTime?)m.KickoffUtc).Min());
+}
+
+/// <summary>Whether a match is on (or should be) right now, and when the next one starts.</summary>
+public record PassResult(bool Active, DateTime? NextKickoffUtc);
