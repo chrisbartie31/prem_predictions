@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using PremLeague.Api.Accounts;
 using PremLeague.Api.Data;
 
 namespace PremLeague.Api.Predictions;
@@ -14,6 +15,8 @@ public static class PlayerEndpoints
     public static void MapPlayerEndpoints(this IEndpointRouteBuilder app)
     {
         var me = app.MapGroup("/api/me").RequireAuthorization();
+
+        me.MapDeleteAccount();
 
         app.MapGet("/api/leaderboard", async (int? gameweek, ClaimsPrincipal principal, UserManager<AppUser> users,
             LeagueDbContext db, CancellationToken ct) =>

@@ -24,3 +24,9 @@ services:
         sync: false
       - key: FootballData__ApiKey
         sync: false
+      - key: Email__ApiKey
+        sync: false
+      - key: Email__From
+        sync: false
+      - key: App__Url
+        sync: false
