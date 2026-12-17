@@ -37,6 +37,8 @@ builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(UseFootballDa
 builder.Services.AddHttpClient<IStandingsSource, FootballDataClient>(UseFootballData);
 builder.Services.AddHttpClient<ICompetitionSource, FootballDataClient>(UseFootballData);
 builder.Services.AddSingleton(typeof(CompetitionCache<>));
+builder.Services.AddHttpClient<ICompetitionPlayerSource, FootballDataClient>(UseFootballData);
+builder.Services.AddSingleton<CompetitionPlayerCache>();
 builder.Services.AddHttpClient<IBadgeSource, FootballDataBadgeClient>(UseFootballData);
 builder.Services.AddSingleton<BadgeCache>();
 builder.Services.AddSingleton(PlayerPhotos.Load(builder.Configuration["PlayerPhotos"] ?? "official"));
@@ -157,6 +159,7 @@ app.MapGet("/api/badges", async (string? competition, BadgeCache cache, IBadgeSo
 // Other leagues, read from football-data.org when asked and never stored
 app.MapCompetitionEndpoints(publicData);
 app.MapMatchDetailEndpoints(publicData);
+app.MapCompetitionPlayerEndpoints(publicData);
 
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
 var accounts = app.MapGroup("").RequireCors(signedInApp);
