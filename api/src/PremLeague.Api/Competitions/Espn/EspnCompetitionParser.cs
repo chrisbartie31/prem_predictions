@@ -29,6 +29,48 @@ public static class EspnCompetitionParser
         return dates.ToList();
     }
 
+    /// <summary>A cup's rounds in order, each with the days it runs over, and the year its season is filed under.</summary>
+    public record CupCalendar(int? Year, IReadOnlyList<CupRound> Rounds);
+
+    public record CupRound(Round Round, DateTime StartUtc);
+
+    public static CupCalendar ParseCupCalendar(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        JsonElement? root = doc.RootElement;
+        var league = root.Path("leagues").Items().FirstOrDefault();
+        var starts = new List<(string Label, DateTime Start)>();
+        foreach (var entry in league.Get("calendar").Items().FirstOrDefault().Get("entries").Items())
+        {
+            JsonElement? e = entry;
+            if (e.Get("label").Str() is { } label
+                && DateTime.TryParse(e.Get("startDate").Str(), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var start))
+                starts.Add((label, start));
+        }
+
+        // Numbered in the order the rounds are played
+        var rounds = starts.OrderBy(r => r.Start)
+            .Select((r, i) => new CupRound(new Round($"{i + 1}", r.Label), r.Start)).ToList();
+        return new CupCalendar(league.Path("season", "year").Int(), rounds);
+    }
+
+    /// <summary>A whole cup season in one reading. A match is in the last round that had started by its kickoff.</summary>
+    public static IReadOnlyList<CompetitionMatch> ParseCupSeason(string json, CupCalendar calendar)
+    {
+        if (calendar.Rounds.Count == 0)
+            return [];
+
+        var all = new List<CompetitionMatch>();
+        foreach (var match in ParseDay(json, new Round("", "")))
+        {
+            var round = calendar.Rounds.LastOrDefault(r => r.StartUtc <= match.KickoffUtc) ?? calendar.Rounds[0];
+            all.Add(match with { Round = round.Round.Id, RoundName = round.Round.Name });
+        }
+
+        return all;
+    }
+
     /// <summary>The matches on one day's scoreboard, put in the given round.</summary>
     public static IReadOnlyList<CompetitionMatch> ParseDay(string json, Round round)
     {

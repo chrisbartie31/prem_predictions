@@ -11,6 +11,9 @@ public interface IEspnLeagues
     /// <summary>One day's matches. ESPN refuses a range of dates, so it is one day at a time.</summary>
     Task<string> GetDayJsonAsync(string slug, DateOnly day, CancellationToken ct);
 
+    /// <summary>Every match of a season in one reading: ESPN takes a year as the date, and lists a cup's whole run this way.</summary>
+    Task<string> GetSeasonJsonAsync(string slug, int year, CancellationToken ct);
+
     Task<string> GetStandingsJsonAsync(string slug, CancellationToken ct);
     Task<string> GetTeamsJsonAsync(string slug, CancellationToken ct);
 }
@@ -26,6 +29,9 @@ public class EspnLeagueClient(HttpClient http) : IEspnLeagues
 
     public Task<string> GetDayJsonAsync(string slug, DateOnly day, CancellationToken ct) =>
         GetAsync($"{slug}/scoreboard?limit=100&dates={day:yyyyMMdd}", ct);
+
+    public Task<string> GetSeasonJsonAsync(string slug, int year, CancellationToken ct) =>
+        GetAsync($"{slug}/scoreboard?limit=1000&dates={year}", ct);
 
     // Standings live under /apis/v2 rather than /apis/site/v2
     public Task<string> GetStandingsJsonAsync(string slug, CancellationToken ct) =>
