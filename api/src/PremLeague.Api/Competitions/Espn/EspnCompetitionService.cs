@@ -19,12 +19,17 @@ public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock) : IBa
 
     private readonly TtlCache<IReadOnlyList<DateOnly>> _calendars = new(clock);
     private readonly TtlCache<IReadOnlyList<CompetitionMatch>> _days = new(clock);
+    private readonly TtlCache<EspnCompetitionParser.CupCalendar> _cupCalendars = new(clock);
+    private readonly TtlCache<IReadOnlyList<CompetitionMatch>> _cups = new(clock);
 
     /// <summary>A week of matches, with its place among all the season's weeks.</summary>
     public record Week(Round Round, IReadOnlyList<DateOnly> Days);
 
     public async Task<CompetitionRound> GetRoundAsync(EspnCompetition competition, string? wanted, CancellationToken ct)
     {
+        if (competition.Cup)
+            return await GetCupRoundAsync(competition, wanted, ct);
+
         var weeks = await GetWeeksAsync(competition, ct);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
@@ -41,6 +46,20 @@ public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock) : IBa
             .OrderBy(m => m.KickoffUtc).ThenBy(m => m.HomeTeam)
             .ToList();
         return new CompetitionRound(wanted, rounds, matches);
+    }
+
+    /// <summary>A cup's whole season is one request (its rounds are ESPN's own), so a round is picked from that.</summary>
+    private async Task<CompetitionRound> GetCupRoundAsync(EspnCompetition competition, string? wanted, CancellationToken ct)
+    {
+        var calendar = await _cupCalendars.GetAsync(competition.Slug, async () =>
+            EspnCompetitionParser.ParseCupCalendar(await espn.GetCalendarJsonAsync(competition.Slug, ct)), _ => CalendarFor);
+        if (calendar.Year is not { } year)
+            return new CompetitionRound(wanted, [], []);
+
+        var matches = await _cups.GetAsync(competition.Slug, async () =>
+            EspnCompetitionParser.ParseCupSeason(await espn.GetSeasonJsonAsync(competition.Slug, year, ct), calendar),
+            all => all.Any(m => m.Status is "IN_PLAY" or "PAUSED") ? LiveFor : TodayFor);
+        return Rounds.Pick(matches, wanted, clock.GetUtcNow().UtcDateTime);
     }
 
     public async Task<IReadOnlyList<TableRow>> GetTableAsync(string code, CancellationToken ct) =>

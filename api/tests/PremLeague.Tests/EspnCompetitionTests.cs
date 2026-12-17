@@ -113,8 +113,9 @@ public sealed class EspnCompetitionTests
             return "";
         }
 
-        public Task<string> GetCalendarJsonAsync(string slug, CancellationToken ct) { Ask("calendar " + slug); return Task.FromResult(Calendar); }
+        public Task<string> GetCalendarJsonAsync(string slug, CancellationToken ct) { Ask("calendar " + slug); return Task.FromResult(slug == "eng.fa" ? CupCalendarJson : Calendar); }
         public Task<string> GetDayJsonAsync(string slug, DateOnly d, CancellationToken ct) { Ask($"day {slug} {d:yyyyMMdd}"); return Task.FromResult(day(d)); }
+        public Task<string> GetSeasonJsonAsync(string slug, int year, CancellationToken ct) { Ask($"season {slug} {year}"); return Task.FromResult(CupSeason); }
         public Task<string> GetStandingsJsonAsync(string slug, CancellationToken ct) => Task.FromResult(Standings);
         public Task<string> GetTeamsJsonAsync(string slug, CancellationToken ct) => Task.FromResult("{}");
     }
@@ -167,13 +168,56 @@ public sealed class EspnCompetitionTests
         Assert.Empty(none.Matches);
     }
 
+    private const string CupCalendarJson = """
+        {"leagues":[{"season":{"year":2026},"calendar":[{"label":"English FA Cup","entries":[
+          {"label":"Second Round","value":"2","startDate":"2026-12-01T08:00Z"},
+          {"label":"First Round","value":"1","startDate":"2026-11-01T07:00Z"},
+          {"label":"Third Round","value":"3","startDate":"2027-01-03T08:00Z"}]}]}]}
+        """;
+
+    private static readonly string CupSeason = Day(
+        ("1", "2026-11-07T12:30Z", "post", "STATUS_FULL_TIME", "Wycombe", "Accrington", "2", "0"),
+        ("2", "2026-12-05T15:00Z", "pre", "STATUS_SCHEDULED", "Leeds", "Bristol", "0", "0"),
+        ("3", "2027-01-09T15:00Z", "pre", "STATUS_SCHEDULED", "Arsenal", "Lincoln", "0", "0"));
+
+    [Fact]
+    public void A_cups_rounds_come_from_its_own_calendar_in_order()
+    {
+        var calendar = EspnCompetitionParser.ParseCupCalendar(CupCalendarJson);
+        Assert.Equal(2026, calendar.Year);
+        Assert.Equal([("1", "First Round"), ("2", "Second Round"), ("3", "Third Round")],
+            calendar.Rounds.Select(r => (r.Round.Id, r.Round.Name)));
+
+        var matches = EspnCompetitionParser.ParseCupSeason(CupSeason, calendar);
+        Assert.Equal(["First Round", "Second Round", "Third Round"], matches.Select(m => m.RoundName));
+    }
+
+    [Fact]
+    public async Task A_cup_is_one_request_and_has_no_table()
+    {
+        var espn = new FakeEspn(_ => Day());
+        var service = new EspnCompetitionService(espn, new Clock(new DateTimeOffset(2026, 12, 2, 0, 0, 0, TimeSpan.Zero)));
+        var cup = EspnCatalog.Find("FAC")!;
+
+        var round = await service.GetRoundAsync(cup, null, default);
+        Assert.Equal("2", round.Round);
+        Assert.Equal(["1", "2", "3"], round.Rounds.Select(r => r.Id));
+        Assert.Equal("Leeds", Assert.Single(round.Matches).HomeTeam);
+        Assert.Equal("Wycombe", (await service.GetRoundAsync(cup, "1", default)).Matches[0].HomeTeam);
+        Assert.Single(espn.Asked, a => a.StartsWith("season eng.fa 2026"));
+
+        Assert.Contains(EspnCatalog.Everything, c => c is { Code: "FAC", Country: "England", HasTable: false });
+        Assert.Contains(EspnCatalog.Everything, c => c is { Code: "L1", HasTable: true });
+        Assert.Contains(EspnCatalog.Everything, c => c is { Code: "PL", HasTable: true });
+    }
+
     [Fact]
     public void The_competition_list_has_every_league_with_its_country_and_unique_codes()
     {
         var all = EspnCatalog.Everything;
 
         Assert.Equal(all.Count, all.Select(c => c.Code).Distinct().Count());
-        Assert.Equal(["PL", "ELC", "L1", "L2"], all.Where(c => c.Country == "England").Select(c => c.Code));
+        Assert.Equal(["PL", "ELC", "L1", "L2", "NL", "FAC", "EFLC"], all.Where(c => c.Country == "England").Select(c => c.Code));
         Assert.Contains(all, c => c is { Code: "BL2", Country: "Germany", Name: "2. Bundesliga" });
         // Codes can't be mistaken for football-data.org's, which pick which service answers
         Assert.All(EspnCatalog.All, c => Assert.DoesNotContain(c.Code, CompetitionList.Codes));

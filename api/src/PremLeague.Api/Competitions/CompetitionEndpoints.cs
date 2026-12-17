@@ -42,6 +42,9 @@ public static class CompetitionEndpoints
             var fromEspn = EspnCatalog.Find(code);
             if (fromEspn is null && !CompetitionList.Codes.Contains(code))
                 return Results.NotFound();
+            // A cup has no table: say so with no rows (GET /api/competitions has hasTable: false)
+            if (fromEspn is { Cup: true })
+                return Results.Ok(new Snapshot<TableRow>(DateTime.UtcNow, []));
 
             return await cache.GetAsync(fromEspn?.Code ?? code, fromEspn is null ? source.GetTableAsync : espn.GetTableAsync, ct) is { } table
                 ? Results.Ok(table)
