@@ -109,6 +109,45 @@ public sealed class MatchDetailTests
     private static MatchDetailService Service(IFootballDataMatches fd, IEspnMatches espn, TimeProvider? clock = null) =>
         new(fd, espn, clock ?? new FakeClock(), NullLogger<MatchDetailService>.Instance);
 
+    private const string EspnOnlySummary = """
+        {"header":{"league":{"slug":"eng.3"},"competitions":[{"date":"2026-12-12T12:30Z",
+           "status":{"type":{"name":"STATUS_FULL_TIME","state":"post"}},
+           "competitors":[
+             {"id":"2567","homeAway":"home","score":"2","team":{"id":"2567","displayName":"Burton Albion","shortDisplayName":"Burton"}},
+             {"id":"1","homeAway":"away","score":"5","team":{"id":"1","displayName":"Reading","shortDisplayName":"Reading"}}]}]},
+         "rosters":[{"homeAway":"home","formation":"3-4-2-1","roster":[{"starter":true,"jersey":"1","position":{"displayName":"Goalkeeper"},"formationPlace":"1","athlete":{"displayName":"A Keeper"}}]},
+                    {"homeAway":"away","formation":"4-2-3-1","roster":[{"starter":true,"jersey":"1","position":{"displayName":"Goalkeeper"},"formationPlace":"1","athlete":{"displayName":"B Keeper"}}]}],
+         "keyEvents":[{"type":{"type":"goal"},"clock":{"displayValue":"3'"},"team":{"id":"2567"},"participants":[{"athlete":{"displayName":"Scorer One"}}]}],
+         "boxscore":{"teams":[]}}
+        """;
+
+    [Fact]
+    public async Task An_espn_competition_match_is_read_from_espn_alone_and_its_league_comes_from_the_summary()
+    {
+        var espn = new FakeEspn(null, EspnOnlySummary);
+        var fd = new FakeFootballData(null, fail: true);
+        var service = Service(fd, espn);
+
+        var d = (await service.GetAsync(1_401_880_705, default)).Detail!;
+
+        Assert.Equal(0, fd.Calls);
+        Assert.Contains("401880705", Assert.Single(espn.Asked));
+        Assert.Equal((1_401_880_705, "L1", "FINISHED", "Burton", "Reading", 2, 5),
+            (d.Id, d.Competition, d.Status, d.HomeTeam, d.AwayTeam, d.HomeScore, d.AwayScore));
+        Assert.Equal(["espn"], d.Sources);
+        Assert.Equal("3-4-2-1", d.Lineups!.Home!.Formation);
+        Assert.Equal("Scorer One", Assert.Single(d.Events!).Player);
+        Assert.Null(d.Stats);
+    }
+
+    [Fact]
+    public async Task An_espn_id_for_a_league_we_dont_serve_is_not_found()
+    {
+        var other = EspnOnlySummary.Replace("eng.3", "eng.1");
+        var result = await Service(new FakeFootballData(null, fail: true), new FakeEspn(null, other)).GetAsync(1_401_880_705, default);
+        Assert.Equal(DetailOutcome.NotFound, result.Outcome);
+    }
+
     [Fact]
     public async Task Football_data_with_everything_needs_no_espn_and_events_come_in_time_order()
     {

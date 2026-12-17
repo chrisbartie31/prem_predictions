@@ -26,6 +26,21 @@ Optional: `Push__MaxSubscribesPerIpPerHour` (default 30) and `Push__AllowAnyHost
 On an iPhone, web push only works once the site is added to the Home Screen. On the free plan the service sleeps without
 visitors, so notifications only go out while it is awake: a keep-alive ping or a paid instance is needed for reliable alerts.
 
+## Password reset email
+
+Password reset emails are sent through [Resend](https://resend.com) (free plan is enough). Create an API key, verify
+a sending domain (or use Resend's test sender while trying it out), then set these on the Render service
+(**Environment**). Without them the app still works, but no email is sent: it logs "Email not configured" and the
+reset link is never shown in production logs.
+
+| Variable | Value |
+| --- | --- |
+| `Email__ApiKey` | The Resend API key (secret) |
+| `Email__From` | The sender, for example `TopCorner <noreply@your-domain.com>` (an address on a domain verified in Resend) |
+| `App__Url` | The address of the TopCorner app, without a trailing slash. Reset links are `<App__Url>/reset-password?token=...` |
+
+Never commit these. Locally, leave them unset: in Development the reset link is written to the console instead.
+
 ## What the free plans mean
 
 Check the current limits on each site; they change.
@@ -37,6 +52,5 @@ Check the current limits on each site; they change.
 
 ## Not done yet
 
-- There is no password reset.
 - Anyone with the address can sign up.
 - .NET 9 is out of support. Upgrade to .NET 10 (the project files and the two images in `Dockerfile`).

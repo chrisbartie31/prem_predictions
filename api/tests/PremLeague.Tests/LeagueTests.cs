@@ -70,12 +70,41 @@ public sealed class LeagueTests : IDisposable
         var league = await _service.CreateAsync("Ann", "Work");
         await _service.JoinAsync("Ben", league!.JoinCode);
 
-        Assert.True(await _service.LeaveAsync(league.Id, "Ann"));
+        Assert.Equal(LeaveResult.Left, await _service.LeaveAsync(league.Id, "Ben"));
         Assert.Single(await _db.Leagues.AsNoTracking().ToListAsync());
 
-        Assert.True(await _service.LeaveAsync(league.Id, "Ben"));
+        Assert.Equal(LeaveResult.LeagueDeleted, await _service.LeaveAsync(league.Id, "Ann"));
         Assert.Empty(await _db.Leagues.AsNoTracking().ToListAsync());
-        Assert.False(await _service.LeaveAsync(league.Id, "Ben"));
+        Assert.Equal(LeaveResult.NotMember, await _service.LeaveAsync(league.Id, "Ann"));
+    }
+
+    [Fact]
+    public async Task The_owner_cannot_leave_while_others_are_in()
+    {
+        var league = await _service.CreateAsync("Ann", "Work");
+        await _service.JoinAsync("Ben", league!.JoinCode);
+
+        Assert.Equal(LeaveResult.OwnerMustStay, await _service.LeaveAsync(league.Id, "Ann"));
+        Assert.Equal(2, Assert.Single(await _service.ForPlayerAsync("Ann")).Members);
+    }
+
+    [Fact]
+    public async Task Only_the_owner_can_delete_a_league_and_everything_in_it()
+    {
+        var league = await _service.CreateAsync("Ann", "Work");
+        await _service.JoinAsync("Ben", league!.JoinCode);
+        _db.LastOneStandingPicks.Add(new LastOneStandingPick { LeagueId = league.Id, UserId = "Ben", Gameweek = 1, Team = "Reds" });
+        await _db.SaveChangesAsync();
+
+        Assert.Equal(DeleteResult.NotOwner, await _service.DeleteAsync(league.Id, "Ben"));
+        Assert.Equal(DeleteResult.NotFound, await _service.DeleteAsync(league.Id, "Cat"));
+        Assert.Single(await _db.Leagues.AsNoTracking().ToListAsync());
+
+        Assert.Equal(DeleteResult.Deleted, await _service.DeleteAsync(league.Id, "Ann"));
+        Assert.Empty(await _db.Leagues.AsNoTracking().ToListAsync());
+        Assert.Empty(await _db.LeagueMembers.AsNoTracking().ToListAsync());
+        Assert.Empty(await _db.LastOneStandingPicks.AsNoTracking().ToListAsync());
+        Assert.Equal(DeleteResult.NotFound, await _service.DeleteAsync(league.Id, "Ann"));
     }
 
     [Fact]

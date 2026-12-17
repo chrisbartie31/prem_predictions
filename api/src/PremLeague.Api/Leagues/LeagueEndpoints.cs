@@ -61,11 +61,27 @@ public static class LeagueEndpoints
                 : Results.Problem("No such league.", statusCode: 404);
         });
 
-        leagues.MapDelete("/{id:int}/membership", async (int id, ClaimsPrincipal principal,
+        // Leave a league. /membership is the older name for the same thing.
+        foreach (var path in new[] { "/{id:int}/members/me", "/{id:int}/membership" })
+            leagues.MapDelete(path, async (int id, ClaimsPrincipal principal,
+                UserManager<AppUser> users, LeagueService service, CancellationToken ct) =>
+                await service.LeaveAsync(id, users.GetUserId(principal)!, ct) switch
+                {
+                    LeaveResult.Left or LeaveResult.LeagueDeleted => Results.NoContent(),
+                    LeaveResult.OwnerMustStay => Results.Problem(
+                        "You own this league, so you can't leave while other people are in it. Delete the league instead, or ask the others to leave first.",
+                        statusCode: 409),
+                    _ => Results.Problem("No such league.", statusCode: 404),
+                });
+
+        leagues.MapDelete("/{id:int}", async (int id, ClaimsPrincipal principal,
             UserManager<AppUser> users, LeagueService service, CancellationToken ct) =>
-            await service.LeaveAsync(id, users.GetUserId(principal)!, ct)
-                ? Results.NoContent()
-                : Results.Problem("No such league.", statusCode: 404));
+            await service.DeleteAsync(id, users.GetUserId(principal)!, ct) switch
+            {
+                DeleteResult.Deleted => Results.NoContent(),
+                DeleteResult.NotOwner => Results.Problem("Only the person who created the league can delete it.", statusCode: 403),
+                _ => Results.Problem("No such league.", statusCode: 404),
+            });
     }
 
     private static IResult TooMany() =>

@@ -12,7 +12,7 @@ using PremLeague.Api.Data;
 namespace PremLeague.Api.Data.Migrations
 {
     [DbContext(typeof(LeagueDbContext))]
-    [Migration("20261217072334_AddWebPush")]
+    [Migration("20261217073951_AddWebPush")]
     partial class AddWebPush
     {
         /// <inheritdoc />
@@ -284,6 +284,9 @@ namespace PremLeague.Api.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("OwnerId")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("JoinCode")
@@ -299,6 +302,9 @@ namespace PremLeague.Api.Data.Migrations
 
                     b.Property<string>("UserId")
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("JoinedUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("LeagueId", "UserId");
 
@@ -341,6 +347,42 @@ namespace PremLeague.Api.Data.Migrations
                     b.HasIndex("Gameweek");
 
                     b.ToTable("Matches");
+                });
+
+            modelBuilder.Entity("PremLeague.Api.Data.PasswordResetToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("UsedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PasswordResetTokens");
                 });
 
             modelBuilder.Entity("PremLeague.Api.Data.Prediction", b =>
@@ -538,6 +580,17 @@ namespace PremLeague.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("League");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PremLeague.Api.Data.PasswordResetToken", b =>
+                {
+                    b.HasOne("PremLeague.Api.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("User");
                 });
