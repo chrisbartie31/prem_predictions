@@ -434,6 +434,16 @@ namespace PremLeague.Api.Data.Migrations
                     b.Property<bool>("Kickoff")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Leagues")
+                        .IsRequired()
+                        .HasMaxLength(220)
+                        .HasColumnType("character varying(220)");
+
+                    b.Property<string>("Matches")
+                        .IsRequired()
+                        .HasMaxLength(1200)
+                        .HasColumnType("character varying(1200)");
+
                     b.Property<string>("P256dh")
                         .IsRequired()
                         .HasMaxLength(128)

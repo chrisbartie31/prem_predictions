@@ -12,14 +12,21 @@ public class PushSubscription
     public required string Auth { get; set; }
     /// <summary>Favourite team names as the API writes them ("Arsenal FC"), one per line.</summary>
     public string Teams { get; set; } = "";
+    /// <summary>Codes of the leagues the followed clubs play in ("PD"), one per line. The Premier League is always covered.</summary>
+    public string Leagues { get; set; } = "";
+    /// <summary>Single matches asked about, whoever is playing ("PD:12345"), one per line.</summary>
+    public string Matches { get; set; } = "";
     public bool Kickoff { get; set; } = true;
     public bool Goal { get; set; } = true;
     public bool FullTime { get; set; } = true;
     public DateTime CreatedUtc { get; set; }
     public DateTime UpdatedUtc { get; set; }
 
-    public IReadOnlyList<string> TeamList =>
-        Teams.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    public IReadOnlyList<string> TeamList => Lines(Teams);
+    public IReadOnlyList<string> LeagueList => Lines(Leagues);
+    public IReadOnlyList<string> MatchList => Lines(Matches);
+
+    private static string[] Lines(string value) => value.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     public bool Wants(string eventKind) => eventKind switch
     {
@@ -31,6 +38,16 @@ public class PushSubscription
 
     public bool Follows(params string[] teams) =>
         TeamList.Any(t => teams.Contains(t, StringComparer.OrdinalIgnoreCase));
+
+    public static string MatchKey(string competition, int matchId) => $"{competition}:{matchId}";
+
+    /// <summary>
+    /// Whether this match is one to tell them about: chosen on its own, or a followed club playing in one of
+    /// their leagues. Clubs elsewhere with the same name don't count.
+    /// </summary>
+    public bool Cares(PushMatch match) =>
+        MatchList.Contains(MatchKey(match.Competition, match.Id))
+        || (match.Competition == "PL" || LeagueList.Contains(match.Competition)) && Follows(match.HomeTeam, match.AwayTeam);
 }
 
 /// <summary>
@@ -66,6 +83,8 @@ public static class PushModel
         subscription.Property(s => s.P256dh).HasMaxLength(128);
         subscription.Property(s => s.Auth).HasMaxLength(64);
         subscription.Property(s => s.Teams).HasMaxLength(PushLimits.MaxTeams * (PushLimits.MaxTeamName + 1));
+        subscription.Property(s => s.Leagues).HasMaxLength(PushLimits.MaxLeagues * 11);
+        subscription.Property(s => s.Matches).HasMaxLength(PushLimits.MaxMatches * 24);
         subscription.HasIndex(s => s.Endpoint).IsUnique();
 
         var sent = modelBuilder.Entity<SentNotification>();

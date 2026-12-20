@@ -5,6 +5,8 @@ public static class PushLimits
     public const int MaxEndpoint = 1000;
     public const int MaxTeams = 30;
     public const int MaxTeamName = 60;
+    public const int MaxLeagues = 20;
+    public const int MaxMatches = 50;
     public const int MaxSubscriptions = 5000;
     public const int MaxBodyBytes = 8 * 1024;
 }

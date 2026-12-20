@@ -10,6 +10,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using PremLeague.Api.Data;
+using PremLeague.Api.Football;
 using PremLeague.Api.Push;
 
 namespace PremLeague.Tests;
@@ -203,6 +204,95 @@ public sealed class PushTests : IAsyncLifetime
     [InlineData(null, false)]
     public void The_subject_must_be_a_mailto_or_https_address(string? subject, bool valid) =>
         Assert.Equal(valid, new PushOptions("a", "b", subject, false, 30).IsConfigured);
+
+    // ---- single matches and other leagues ----
+
+    [Fact]
+    public async Task Subscribing_stores_leagues_and_chosen_matches()
+    {
+        var response = await _http.PostAsJsonAsync("/api/push/subscribe", new
+        {
+            endpoint = Endpoint, keys = new { p256dh = P256dh, auth = Auth }, teams = new[] { "Barça" },
+            leagues = new[] { "PD", "PD" }, matches = new[] { new { competition = "SCO1", id = 7 } },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var saved = await NewDb().PushSubscriptions.SingleAsync();
+        Assert.Equal(["PD"], saved.LeagueList);
+        Assert.Equal(["SCO1:7"], saved.MatchList);
+        Assert.Equal(["PD", "SCO1"], await PushCompetitions.WantedAsync(NewDb(), default));
+    }
+
+    [Theory]
+    [InlineData("XX", 1)]
+    [InlineData("PD", 0)]
+    public async Task An_unknown_league_or_match_is_refused(string competition, int id)
+    {
+        var response = await _http.PostAsJsonAsync("/api/push/subscribe", new
+        {
+            endpoint = Endpoint, keys = new { p256dh = P256dh, auth = Auth }, matches = new[] { new { competition, id } },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public void A_match_is_wanted_if_chosen_or_a_followed_club_plays_in_their_league()
+    {
+        var subscription = new PushSubscription
+        {
+            Endpoint = Endpoint, P256dh = P256dh, Auth = Auth, Teams = "Rangers", Leagues = "SCO1", Matches = "PD:5",
+        };
+        PushMatch In(string competition, int id, string home) => new(competition, id, Now, "IN_PLAY", home, "Other", 0, 0);
+
+        Assert.True(subscription.Cares(In("SCO1", 1, "Rangers")));
+        Assert.False(subscription.Cares(In("CHI1", 1, "Rangers"))); // another club of the same name
+        Assert.True(subscription.Cares(In("PD", 5, "Valencia")));
+        Assert.False(subscription.Cares(In("PD", 6, "Valencia")));
+        Assert.False(subscription.Cares(In("SA", 5, "Valencia")));
+    }
+
+    [Fact]
+    public async Task A_league_first_seen_part_way_through_reports_from_there()
+    {
+        await using (var db = NewDb())
+        {
+            db.PushSubscriptions.Add(new PushSubscription
+            {
+                Id = Guid.NewGuid(), Endpoint = Endpoint, P256dh = P256dh, Auth = Auth, Matches = "PD:9",
+            });
+            await db.SaveChangesAsync();
+        }
+        async Task Pass(params PushMatch[] matches)
+        {
+            await using var db = NewDb();
+            await Notifier(db).RunAsync("PD", matches, default);
+        }
+        PushMatch Live(int home) => new("PD", 9, Now.AddHours(-1), "IN_PLAY", "Valencia", "Sevilla", home, 0);
+
+        await Pass();          // the league's first pass
+        await Pass(Live(1));   // first sight of a match already an hour old
+        Assert.Empty(_sender.Sent);
+
+        await Pass(Live(2));
+        Assert.Equal("PD-9-goal", Assert.Single(SentEvents()));
+    }
+
+    [Fact]
+    public async Task A_cache_fetches_sooner_for_a_caller_that_needs_it_fresher()
+    {
+        var fetches = 0;
+        var cache = new SnapshotCache<int>(_clock,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SnapshotCache<int>>.Instance, TimeSpan.FromMinutes(5));
+        Task<IReadOnlyList<int>> Fetch(CancellationToken _) => Task.FromResult<IReadOnlyList<int>>([++fetches]);
+
+        await cache.GetAsync(Fetch, default);
+        _clock.Now = Now.AddMinutes(2);
+        await cache.GetAsync(Fetch, default);
+        Assert.Equal(1, fetches);
+        await cache.GetAsync(Fetch, default, LeaguePush.LiveAge);
+        Assert.Equal(2, fetches);
+    }
 
     // ---- sender ----
 

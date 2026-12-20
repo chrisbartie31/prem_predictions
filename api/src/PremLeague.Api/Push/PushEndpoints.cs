@@ -19,7 +19,7 @@ public static class PushEndpoints
             if (http.Request.ContentLength > PushLimits.MaxBodyBytes)
                 return Results.Json(new { code = "payload-too-large" }, statusCode: StatusCodes.Status413PayloadTooLarge);
             if (request is null) return Invalid("A JSON body is required.");
-            if (PushValidation.Check(request, options.AllowAnyHost, out var teams) is { } problem) return Invalid(problem);
+            if (PushValidation.Check(request, options.AllowAnyHost, out var teams, out var leagues, out var matches) is { } problem) return Invalid(problem);
             if (!limiter.Allow(PushRateLimiter.ClientOf(http)))
                 return Results.Json(new { code = "rate-limited", message = "Too many requests. Try again later." },
                     statusCode: StatusCodes.Status429TooManyRequests);
@@ -42,6 +42,8 @@ public static class PushEndpoints
             subscription!.P256dh = request.Keys!.P256dh!;
             subscription.Auth = request.Keys.Auth!;
             subscription.Teams = string.Join('\n', teams);
+            subscription.Leagues = string.Join('\n', leagues);
+            subscription.Matches = string.Join('\n', matches);
             subscription.Kickoff = request.Events?.Kickoff ?? true;
             subscription.Goal = request.Events?.Goal ?? true;
             subscription.FullTime = request.Events?.FullTime ?? true;
@@ -59,7 +61,7 @@ public static class PushEndpoints
 
             return Results.Ok(new
             {
-                created, teams,
+                created, teams, leagues, matches,
                 events = new { kickoff = subscription.Kickoff, goal = subscription.Goal, fullTime = subscription.FullTime },
             });
         });

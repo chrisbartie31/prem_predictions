@@ -22,6 +22,9 @@ Optional. Without these three settings the push endpoints answer 503 `push-not-c
    - `Push__Subject`: `mailto:you@yourdomain` or an `https://` address you own
 3. Redeploy. The migration adds two tables (`PushSubscriptions`, `SentNotifications`).
 
+A subscription can follow clubs and can ask about single matches in any league the app lists. Leagues other than the
+Premier League are only polled while some subscription needs them.
+
 Optional: `Push__MaxSubscribesPerIpPerHour` (default 30) and `Push__AllowAnyHost` (default false).
 On an iPhone, web push only works once the site is added to the Home Screen. On the free plan the service sleeps without
 visitors, so notifications only go out while it is awake: a keep-alive ping or a paid instance is needed for reliable alerts.

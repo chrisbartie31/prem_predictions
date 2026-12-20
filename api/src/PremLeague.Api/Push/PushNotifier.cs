@@ -32,8 +32,13 @@ public class PushNotifier(LeagueDbContext db, IPushSender sender, TimeProvider c
         var gone = new HashSet<Guid>();
         foreach (var match in matches)
         {
-            foreach (var e in MatchEvents.Detect(match, recorded[match.Id].ToList(), now))
+            // Outside the Premier League a league is only watched while someone wants it, so a match can first
+            // be seen part-way through. Note where it stands without telling anyone, and report from there.
+            var joinedLate = competition != "PL" && match.IsLive && !recorded[match.Id].Any()
+                && now - match.KickoffUtc > MatchEvents.KickoffFreshFor;
+            foreach (var found in MatchEvents.Detect(match, recorded[match.Id].ToList(), now, seeding: joinedLate))
             {
+                var e = joinedLate ? found with { Notify = false } : found;
                 // Write first, send second: if anything fails after this, the worst case is a missed
                 // notification, never a repeated one. The unique index also stops two instances both sending.
                 var row = Record(competition, match.Id, e, now);
@@ -51,7 +56,7 @@ public class PushNotifier(LeagueDbContext db, IPushSender sender, TimeProvider c
                 if (!e.Notify) continue;
                 subscribers ??= await db.PushSubscriptions.AsNoTracking().ToListAsync(ct);
                 var targets = subscribers.Where(s => !gone.Contains(s.Id) && s.Wants(e.Event)
-                    && s.Follows(match.HomeTeam, match.AwayTeam)).ToList();
+                    && s.Cares(match)).ToList();
                 if (targets.Count == 0) continue;
 
                 var payload = Payload(match, e);

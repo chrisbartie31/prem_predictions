@@ -67,7 +67,7 @@ public class CompetitionCache<T>(TimeProvider clock, ILogger<SnapshotCache<T>> l
     private readonly ConcurrentDictionary<string, SnapshotCache<T>> _caches = new();
 
     public Task<Snapshot<T>?> GetAsync(string competition,
-        Func<string, CancellationToken, Task<IReadOnlyList<T>>> fetch, CancellationToken ct) =>
+        Func<string, CancellationToken, Task<IReadOnlyList<T>>> fetch, CancellationToken ct, TimeSpan? maxAge = null) =>
         _caches.GetOrAdd(competition, _ => new SnapshotCache<T>(clock, logger, KeepFor))
-            .GetAsync(token => fetch(competition, token), ct);
+            .GetAsync(token => fetch(competition, token), ct, maxAge);
 }
