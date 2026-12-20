@@ -4,10 +4,14 @@ namespace PremLeague.Api.Push;
 
 /// <summary>Watches the competitions and sends notifications. Polls quickly only while a match is live.</summary>
 public class PushSenderService(IServiceScopeFactory scopes, IEnumerable<IPushCompetition> competitions,
-    TimeProvider clock, ILogger<PushSenderService> logger) : BackgroundService
+    TimeProvider clock, PushWake wake, ILogger<PushSenderService> logger) : BackgroundService
 {
     public static readonly TimeSpan LiveEvery = TimeSpan.FromMinutes(1);
-    public static readonly TimeSpan IdleAtMost = TimeSpan.FromMinutes(10);
+    /// <summary>
+    /// With nothing on, the database is left to sleep (its free hours are limited). A new subscription
+    /// ends the wait early; this is how long a moved kickoff can go unnoticed.
+    /// </summary>
+    public static readonly TimeSpan IdleAtMost = TimeSpan.FromHours(3);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -29,7 +33,7 @@ public class PushSenderService(IServiceScopeFactory scopes, IEnumerable<IPushCom
                     wait = Min(wait, LiveEvery);
                 }
             }
-            await Task.Delay(wait, stoppingToken);
+            await wake.WaitAsync(wait, stoppingToken);
         }
     }
 

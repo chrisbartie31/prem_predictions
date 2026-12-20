@@ -12,7 +12,7 @@ namespace PremLeague.Api.Competitions.Espn;
 public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock, bool photos = false) : IBadgeSource, ICompetitionPlayerSource
 {
     public static readonly TimeSpan CalendarFor = TimeSpan.FromHours(6);
-    public static readonly TimeSpan LiveFor = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan LiveFor = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan TodayFor = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan UpcomingFor = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan FinishedFor = TimeSpan.FromHours(12);
@@ -58,7 +58,7 @@ public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock, bool 
 
         var matches = await _cups.GetAsync(competition.Slug, async () =>
             EspnCompetitionParser.ParseCupSeason(await espn.GetSeasonJsonAsync(competition.Slug, year, ct), calendar),
-            all => all.Any(m => m.Status is "IN_PLAY" or "PAUSED") ? LiveFor : TodayFor);
+            all => all.Any(m => m.Status is "IN_PLAY" or "PAUSED") ? LiveFor : UntilKickoff(all, TodayFor));
         return Rounds.Pick(matches, wanted, clock.GetUtcNow().UtcDateTime);
     }
 
@@ -105,9 +105,20 @@ public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock, bool 
             EspnCompetitionParser.ParseDay(await espn.GetDayJsonAsync(competition.Slug, day, ct), round),
             matches =>
                 matches.Any(m => m.Status is "IN_PLAY" or "PAUSED") ? LiveFor
-                : day > today ? UpcomingFor
-                : day >= today.AddDays(-1) || matches.Any(m => m.Status is "TIMED" or "SUSPENDED") ? TodayFor
+                : day > today ? UntilKickoff(matches, UpcomingFor)
+                : day >= today.AddDays(-1) || matches.Any(m => m.Status is "TIMED" or "SUSPENDED") ? UntilKickoff(matches, TodayFor)
                 : FinishedFor);
+
+    /// <summary>No longer than until the next kickoff, and briefly while one that is due hasn't started.</summary>
+    private TimeSpan UntilKickoff(IReadOnlyList<CompetitionMatch> matches, TimeSpan atMost)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var due = matches.Where(m => m.Status == "TIMED" && m.KickoffUtc > now.AddHours(-3))
+            .Select(m => (DateTime?)m.KickoffUtc).Min();
+        if (due is not { } kickoff) return atMost;
+        var wait = kickoff - now;
+        return wait <= LiveFor ? LiveFor : wait < atMost ? wait : atMost;
+    }
 
     /// <summary>Single flight per key, with a copy kept until it is out of date, and the old one if ESPN fails meanwhile.</summary>
     private sealed class TtlCache<T>(TimeProvider clock)

@@ -141,14 +141,15 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 // The current gameweek by default, or ?gameweek=5
-app.MapGet("/api/matches", async (int? gameweek, LeagueDbContext db, CancellationToken ct) =>
+app.MapGet("/api/matches", async (int? gameweek, LeagueDbContext db, LiveScores live, CancellationToken ct) =>
 {
     gameweek ??= await Gameweeks.CurrentAsync(db, DateTime.UtcNow, ct);
 
-    var matches = await db.Matches
+    var matches = await db.Matches.AsNoTracking()
         .Where(m => m.Gameweek == gameweek)
         .OrderBy(m => m.KickoffUtc).ThenBy(m => m.HomeTeam)
         .ToListAsync(ct);
+    await live.ApplyAsync(matches, ct);
 
     return Results.Ok(new { gameweek, matches });
 }).RequireCors(publicData);

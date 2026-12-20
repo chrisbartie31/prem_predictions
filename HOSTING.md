@@ -27,7 +27,10 @@ Premier League are only polled while some subscription needs them.
 
 Optional: `Push__MaxSubscribesPerIpPerHour` (default 30) and `Push__AllowAnyHost` (default false).
 On an iPhone, web push only works once the site is added to the Home Screen. On the free plan the service sleeps without
-visitors, so notifications only go out while it is awake: a keep-alive ping or a paid instance is needed for reliable alerts.
+visitors, so notifications only go out while it is awake. For reliable alerts, have a free uptime monitor (for example
+UptimeRobot or cron-job.org) request `https://<your-service>.onrender.com/healthz` every 10 minutes. That request doesn't
+touch the database, and the background jobs leave it alone for up to 3 hours when no match is near, so Neon's free
+compute hours should last. Render's free instance hours cover one service awake all month, not two.
 
 ## Password reset email
 

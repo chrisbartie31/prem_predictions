@@ -82,9 +82,16 @@ dotnet run --project api/src/PremLeague.Api -- generate-vapid-keys
 
 How it works: the sender reads the matches `FixtureSyncService` already stores, and every minute while a match is live (or
 due to have started) it asks the same importer for fresh scores: one football-data.org request a minute. Otherwise it only
-wakes before the next kick-off (at most every 10 minutes). Every event is written to `SentNotifications` before it is sent, so
+wakes before the next kick-off (at most every 3 hours, or when someone subscribes), so the database can sleep. Every event is written to `SentNotifications` before it is sent, so
 a restart or deploy never repeats one, and the first pass after deploy records matches already underway or finished without
 notifying. Goal notifications name the scoring side, not the player: football-data's match list has no scorers.
+
+### Live scores
+
+football-data.org's free tier sends scores late, so from kickoff until it says a match is over, the status and score are
+read from ESPN's scoreboard instead (`LiveScores`), at most every 30 seconds for each league. Nothing from ESPN is stored:
+predictions are settled from football-data.org's results. `FixtureSyncService` imports every `FootballData:SyncMinutes`
+while a match is near, and otherwise every 3 hours.
 
 ### Last one standing
 

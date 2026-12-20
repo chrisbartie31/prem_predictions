@@ -59,6 +59,9 @@ public static class PushEndpoints
                 created = false;
             }
 
+            // The sender may be waiting hours for the next kickoff: what was just asked for may be on now
+            http.RequestServices.GetService<PushWake>()?.Signal();
+
             return Results.Ok(new
             {
                 created, teams, leagues, matches,

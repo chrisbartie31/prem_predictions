@@ -26,6 +26,7 @@ public static class MatchDetailEndpoints
             client.DefaultRequestHeaders.UserAgent.ParseAdd("TopCorner/1.0");
             client.Timeout = TimeSpan.FromSeconds(10);
         });
+        services.AddSingleton<LiveScores>();
         services.AddSingleton<MatchDetailService>();
     }
 
