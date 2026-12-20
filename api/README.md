@@ -54,7 +54,7 @@ Scoring: 3 points for the exact score, 1 for the right result.
 
 ### Notifications (Web Push)
 
-Followers of a team get a notification at kick-off, on each goal and at full time (Premier League only for now;
+Followers of a team get a notification when the line-ups are named, at kick-off, on each goal and at full time (Premier League only for now;
 `IPushCompetition` is the hook for other leagues). No sign-in: the app keeps favourites on the device and sends them here.
 
 ```

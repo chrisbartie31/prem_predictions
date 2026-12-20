@@ -47,6 +47,7 @@ public static class PushEndpoints
             subscription.Kickoff = request.Events?.Kickoff ?? true;
             subscription.Goal = request.Events?.Goal ?? true;
             subscription.FullTime = request.Events?.FullTime ?? true;
+            subscription.Lineups = request.Events?.Lineups ?? true;
             subscription.UpdatedUtc = now;
 
             try
@@ -65,7 +66,7 @@ public static class PushEndpoints
             return Results.Ok(new
             {
                 created, teams, leagues, matches,
-                events = new { kickoff = subscription.Kickoff, goal = subscription.Goal, fullTime = subscription.FullTime },
+                events = new { kickoff = subscription.Kickoff, goal = subscription.Goal, fullTime = subscription.FullTime, lineups = subscription.Lineups },
             });
         });
 

@@ -12,6 +12,7 @@ public class PushSenderService(IServiceScopeFactory scopes, IEnumerable<IPushCom
     /// ends the wait early; this is how long a moved kickoff can go unnoticed.
     /// </summary>
     public static readonly TimeSpan IdleAtMost = TimeSpan.FromHours(3);
+    public static readonly TimeSpan LineupsEvery = TimeSpan.FromMinutes(2);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -72,9 +73,11 @@ public class PushSenderService(IServiceScopeFactory scopes, IEnumerable<IPushCom
     public static TimeSpan NextWait(PassResult result, DateTime nowUtc)
     {
         if (result.Active) return LiveEvery;
-        if (result.NextKickoffUtc is not { } next) return IdleAtMost;
-        // Wake a minute before the next kick-off, but no later than IdleAtMost from now
-        var wait = next - nowUtc - TimeSpan.FromMinutes(1);
+        if (result.AwaitingLineups) return LineupsEvery;
+        // Wake a minute before the next kick-off, or when the next line-ups fall due, but no later than
+        // IdleAtMost from now
+        var wait = result.NextKickoffUtc is { } next ? next - nowUtc - TimeSpan.FromMinutes(1) : IdleAtMost;
+        if (result.NextLineupsUtc is { } lineups) wait = Min(wait, lineups - nowUtc);
         return wait < LiveEvery ? LiveEvery : Min(wait, IdleAtMost);
     }
 

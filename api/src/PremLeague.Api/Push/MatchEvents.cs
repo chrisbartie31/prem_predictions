@@ -1,3 +1,5 @@
+using PremLeague.Api.MatchDetail;
+
 namespace PremLeague.Api.Push;
 
 /// <summary>A match as the notifier sees it, whatever competition it came from.</summary>
@@ -26,6 +28,11 @@ public static class MatchEvents
     /// Compares a match with what has been recorded for it and says what is new. Pure, so the rules
     /// are easy to test: it never looks at the clock or the database itself.
     /// </summary>
+    /// <summary>Whether it is close enough to kick-off for the line-ups to be out.</summary>
+    public static bool LineupsDue(PushMatch m, DateTime nowUtc) =>
+        m.Status is "TIMED" or "SCHEDULED" && m.KickoffUtc > nowUtc
+        && m.KickoffUtc - nowUtc <= MatchDetailService.LineupsFrom;
+
     public static List<DetectedEvent> Detect(PushMatch m, IReadOnlyList<SentNotification> recorded, DateTime nowUtc,
         bool seeding = false)
     {
@@ -81,6 +88,7 @@ public static class MatchEvents
         return e.Event switch
         {
             PushEvents.Kickoff => ("Kick-off", $"{home} v {away} has started"),
+            PushEvents.Lineups => ("Line-ups are in", $"{home} v {away}"),
             PushEvents.Goal => (e.ScoringTeam is { } team ? $"Goal for {Short(team)}!" : "Goal!", line),
             _ => ("Full time", line),
         };
