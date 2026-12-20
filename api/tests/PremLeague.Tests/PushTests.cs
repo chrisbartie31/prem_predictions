@@ -300,7 +300,66 @@ public sealed class PushTests : IAsyncLifetime
         string homeTeam = "Arsenal FC", string awayTeam = "Chelsea FC") =>
         new("PL", id, Now.AddMinutes(-5), status, homeTeam, awayTeam, home, away);
 
-    private PushNotifier Notifier(LeagueDbContext db) => new(db, _sender, _clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<PushNotifier>.Instance);
+    private PushNotifier Notifier(LeagueDbContext db) => new(db, _sender, _lineups, _clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<PushNotifier>.Instance);
+
+    private sealed class FakeLineups : ILineupSource
+    {
+        public bool Out;
+        public int Asked;
+        public Task<bool> AreOutAsync(int matchId, CancellationToken ct)
+        {
+            Asked++;
+            return Task.FromResult(Out);
+        }
+    }
+
+    private readonly FakeLineups _lineups = new();
+
+    [Fact]
+    public async Task Lineups_are_announced_once_when_named_and_only_asked_about_when_wanted()
+    {
+        var soon = Match("TIMED") with { KickoffUtc = Now.AddMinutes(60) };
+        var later = Match("TIMED", id: 2) with { KickoffUtc = Now.AddHours(3) };
+        await Run(soon); // the first pass records without sending
+
+        await Run(soon, later);
+        Assert.Equal(0, _lineups.Asked); // nobody follows either side yet
+
+        await Subscribe(Endpoint, "Arsenal FC");
+        await Run(soon, later);
+        Assert.Equal(1, _lineups.Asked); // the later match is too far off
+        Assert.Empty(_sender.Sent);
+
+        _lineups.Out = true;
+        await Run(soon, later);
+        await Run(soon, later);
+        Assert.Equal(["1-lineups"], SentEvents());
+        Assert.Equal(2, _lineups.Asked); // not asked again once announced
+    }
+
+    [Fact]
+    public void The_sender_wakes_when_lineups_fall_due()
+    {
+        // Kick-off in two hours: line-ups are worth asking about in 45 minutes
+        var result = new PassResult(false, Now.AddHours(2), NextLineupsUtc: Now.AddMinutes(45));
+        Assert.Equal(TimeSpan.FromMinutes(45), PushSenderService.NextWait(result, Now));
+    }
+
+    [Fact]
+    public async Task Lineup_alerts_can_be_turned_off()
+    {
+        var soon = Match("TIMED") with { KickoffUtc = Now.AddMinutes(60) };
+        await Run(soon);
+        await Subscribe(Endpoint, "Arsenal FC");
+        await using (var db = NewDb())
+            await db.PushSubscriptions.ExecuteUpdateAsync(s => s.SetProperty(x => x.Lineups, false));
+
+        _lineups.Out = true;
+        await Run(soon);
+
+        Assert.Empty(_sender.Sent);
+        Assert.Equal(0, _lineups.Asked);
+    }
 
     private async Task Subscribe(string endpoint, params string[] teams)
     {

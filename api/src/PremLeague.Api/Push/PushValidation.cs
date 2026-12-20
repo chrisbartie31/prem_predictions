@@ -4,7 +4,7 @@ public record SubscribeRequest(string? Endpoint, PushKeys? Keys, List<string>? T
     List<string>? Leagues = null, List<PushMatchChoice>? Matches = null);
 public record PushMatchChoice(string? Competition, int Id);
 public record PushKeys(string? P256dh, string? Auth);
-public record PushEventChoices(bool? Kickoff, bool? Goal, bool? FullTime);
+public record PushEventChoices(bool? Kickoff, bool? Goal, bool? FullTime, bool? Lineups = null);
 public record UnsubscribeRequest(string? Endpoint);
 
 public static class PushValidation

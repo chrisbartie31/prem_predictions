@@ -439,6 +439,9 @@ namespace PremLeague.Api.Data.Migrations
                         .HasMaxLength(220)
                         .HasColumnType("character varying(220)");
 
+                    b.Property<bool>("Lineups")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Matches")
                         .IsRequired()
                         .HasMaxLength(1200)

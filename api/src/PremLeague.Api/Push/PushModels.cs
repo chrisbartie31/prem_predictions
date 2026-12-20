@@ -19,6 +19,7 @@ public class PushSubscription
     public bool Kickoff { get; set; } = true;
     public bool Goal { get; set; } = true;
     public bool FullTime { get; set; } = true;
+    public bool Lineups { get; set; } = true;
     public DateTime CreatedUtc { get; set; }
     public DateTime UpdatedUtc { get; set; }
 
@@ -33,6 +34,7 @@ public class PushSubscription
         PushEvents.Kickoff => Kickoff,
         PushEvents.Goal => Goal,
         PushEvents.FullTime => FullTime,
+        PushEvents.Lineups => Lineups,
         _ => false,
     };
 
@@ -70,6 +72,7 @@ public static class PushEvents
     public const string Kickoff = "kickoff";
     public const string Goal = "goal";
     public const string FullTime = "fullTime";
+    public const string Lineups = "lineups";
     /// <summary>Marks that a competition's existing matches were recorded silently after deploy.</summary>
     public const string Seeded = "seeded";
 }

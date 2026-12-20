@@ -17,6 +17,7 @@ public static class PushSetup
         services.AddSingleton<PushWake>();
         services.AddHttpClient<IPushSender, WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
         services.AddScoped<PushNotifier>();
+        services.AddSingleton<ILineupSource, MatchDetailLineups>();
         services.AddSingleton<IPushCompetition, PremierLeaguePush>();
         if (options.IsConfigured)
             services.AddHostedService<PushSenderService>();
