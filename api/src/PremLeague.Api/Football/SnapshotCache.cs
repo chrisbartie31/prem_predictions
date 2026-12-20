@@ -14,14 +14,19 @@ public class SnapshotCache<T>(TimeProvider clock, ILogger<SnapshotCache<T>> logg
     private Snapshot<T>? _latest;
     private DateTimeOffset _nextFetch;
 
-    /// <summary>The latest copy, or null if it has never been read successfully.</summary>
-    public async Task<Snapshot<T>?> GetAsync(Func<CancellationToken, Task<IReadOnlyList<T>>> fetch, CancellationToken ct)
+    /// <summary>
+    /// The latest copy, or null if it has never been read successfully. <paramref name="maxAge"/> fetches
+    /// sooner than usual for a caller that needs it fresher.
+    /// </summary>
+    public async Task<Snapshot<T>?> GetAsync(Func<CancellationToken, Task<IReadOnlyList<T>>> fetch, CancellationToken ct,
+        TimeSpan? maxAge = null)
     {
         await _gate.WaitAsync(ct);
         try
         {
             var now = clock.GetUtcNow();
-            if (now < _nextFetch)
+            var tooOld = maxAge is { } limit && _latest is not null && now - _latest.UpdatedUtc >= limit;
+            if (now < _nextFetch && !tooOld)
                 return _latest;
 
             try

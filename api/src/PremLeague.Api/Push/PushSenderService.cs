@@ -1,3 +1,5 @@
+using PremLeague.Api.Data;
+
 namespace PremLeague.Api.Push;
 
 /// <summary>Watches the competitions and sends notifications. Polls quickly only while a match is live.</summary>
@@ -14,7 +16,7 @@ public class PushSenderService(IServiceScopeFactory scopes, IEnumerable<IPushCom
         while (!stoppingToken.IsCancellationRequested)
         {
             var wait = IdleAtMost;
-            foreach (var competition in competitions)
+            foreach (var competition in await WatchedAsync(stoppingToken))
             {
                 try
                 {
@@ -28,6 +30,22 @@ public class PushSenderService(IServiceScopeFactory scopes, IEnumerable<IPushCom
                 }
             }
             await Task.Delay(wait, stoppingToken);
+        }
+    }
+
+    /// <summary>The Premier League always, and whichever other leagues subscriptions ask about right now.</summary>
+    private async Task<IReadOnlyList<IPushCompetition>> WatchedAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var codes = await PushCompetitions.WantedAsync(scope.ServiceProvider.GetRequiredService<LeagueDbContext>(), ct);
+            return [.. competitions, .. codes.Select(c => new LeaguePush(c))];
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Could not read which leagues to watch");
+            return competitions.ToList();
         }
     }
 

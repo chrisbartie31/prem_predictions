@@ -1,6 +1,8 @@
 namespace PremLeague.Api.Push;
 
-public record SubscribeRequest(string? Endpoint, PushKeys? Keys, List<string>? Teams, PushEventChoices? Events);
+public record SubscribeRequest(string? Endpoint, PushKeys? Keys, List<string>? Teams, PushEventChoices? Events,
+    List<string>? Leagues = null, List<PushMatchChoice>? Matches = null);
+public record PushMatchChoice(string? Competition, int Id);
 public record PushKeys(string? P256dh, string? Auth);
 public record PushEventChoices(bool? Kickoff, bool? Goal, bool? FullTime);
 public record UnsubscribeRequest(string? Endpoint);
@@ -17,9 +19,12 @@ public static class PushValidation
     ];
 
     /// <summary>Null when fine, otherwise what is wrong.</summary>
-    public static string? Check(SubscribeRequest r, bool allowAnyHost, out List<string> teams)
+    public static string? Check(SubscribeRequest r, bool allowAnyHost, out List<string> teams,
+        out List<string> leagues, out List<string> matches)
     {
         teams = [];
+        leagues = [];
+        matches = [];
         if (r.Endpoint is not { Length: > 0 } endpoint) return "endpoint is required.";
         if (endpoint.Length > PushLimits.MaxEndpoint) return "endpoint is too long.";
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
@@ -43,6 +48,18 @@ public static class PushValidation
                     return "Team names must be 1-60 characters.";
                 if (!teams.Contains(name, StringComparer.OrdinalIgnoreCase)) teams.Add(name);
             }
+        }
+        if (r.Leagues is { } codes)
+        {
+            if (codes.Count > PushLimits.MaxLeagues) return $"At most {PushLimits.MaxLeagues} leagues.";
+            if (!codes.All(PushCompetitions.IsKnown)) return "Unknown league.";
+            leagues = codes.Distinct().ToList();
+        }
+        if (r.Matches is { } chosen)
+        {
+            if (chosen.Count > PushLimits.MaxMatches) return $"At most {PushLimits.MaxMatches} matches.";
+            if (!chosen.All(m => m is { Id: > 0 } && PushCompetitions.IsKnown(m.Competition))) return "Unknown match.";
+            matches = chosen.Select(m => PushSubscription.MatchKey(m.Competition!, m.Id)).Distinct().ToList();
         }
         return null;
     }
