@@ -134,7 +134,14 @@ public class EspnCompetitionService(IEspnLeagues espn, TimeProvider clock, bool 
                 return hit.Value;
 
             var gate = _gates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
-            await gate.WaitAsync();
+            // While someone else refreshes this, the copy already held will do
+            if (!await gate.WaitAsync(0))
+            {
+                if (hit is not null)
+                    return hit.Value;
+                await gate.WaitAsync();
+            }
+
             try
             {
                 if (_entries.TryGetValue(key, out hit) && hit.Expires > clock.GetUtcNow())

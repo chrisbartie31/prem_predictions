@@ -18,21 +18,12 @@ public static class Leaderboard
             .Select(u => new { u.Id, Name = u.DisplayName! })
             .ToListAsync(ct);
 
-        var predictions = await db.Predictions.AsNoTracking()
-            .Include(p => p.Match)
-            .Where(p => gameweek == null || p.Match!.Gameweek == gameweek)
-            .ToListAsync(ct);
-
-        var scored = predictions
-            .Select(p => (p.UserId, Points: Scoring.Points(p, p.Match!)))
-            .Where(p => p.Points is not null)
-            .ToLookup(p => p.UserId, p => p.Points!.Value);
+        var scored = await Scoring.TotalsAsync(db, gameweek, leagueId, ct);
 
         var rows = players
-            .Select(u => (u.Id, u.Name,
-                Points: scored[u.Id].Sum(),
-                Exact: scored[u.Id].Count(points => points == Scoring.ExactScore),
-                Played: scored[u.Id].Count()))
+            .Select(u => (u.Id, u.Name, Score: scored.GetValueOrDefault(u.Id)))
+            .Select(u => (u.Id, u.Name, Points: u.Score?.Points ?? 0, Exact: u.Score?.Exact ?? 0,
+                Played: u.Score?.Played ?? 0))
             .OrderByDescending(r => r.Points).ThenByDescending(r => r.Exact)
             .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();

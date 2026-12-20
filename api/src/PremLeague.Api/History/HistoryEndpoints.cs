@@ -38,7 +38,7 @@ public static class HistoryEndpoints
                     m.HomeScore!.Value, m.AwayScore!.Value));
 
             return Results.Ok(HistoryStats.Between(past.Rows.Concat(thisSeason), first, second));
-        });
+        }).CacheOutput(CachedAnswers.Policy);
     }
 
     private static IResult Unavailable() =>

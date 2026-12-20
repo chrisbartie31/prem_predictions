@@ -23,6 +23,22 @@ public static class AccountEndpoints
         services.AddEmail(config);
     }
 
+    /// <summary>Sign-ups allowed from one address an hour: plenty for friends on one Wi-Fi, too few to flood.</summary>
+    public const int SignUpsPerHour = 30;
+
+    /// <summary>Limits how fast one address can create accounts, on the group that maps Identity's endpoints.</summary>
+    public static RouteGroupBuilder LimitSignUps(this RouteGroupBuilder auth) =>
+        auth.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            if (http.Request.Path.Value?.EndsWith("/register", StringComparison.OrdinalIgnoreCase) == true
+                && !http.RequestServices.GetRequiredService<AttemptLimiter>()
+                    .TryAcquire($"register-ip:{Ip(http)}", SignUpsPerHour, Window))
+                return TooManyRequests();
+
+            return await next(context);
+        });
+
     public static void MapAccountEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/auth");

@@ -28,7 +28,8 @@ public class MatchDetailService(IFootballDataMatches footballData, IEspnMatches 
     private sealed record Entry(DetailResult Result, DateTimeOffset Expires);
 
     private readonly ConcurrentDictionary<int, Entry> _cache = new();
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    // One per match, so a slow feed for one match doesn't hold up every other match page
+    private readonly ConcurrentDictionary<int, SemaphoreSlim> _gates = new();
     private readonly ConcurrentDictionary<int, (string Json, DateTimeOffset Expires)> _liveFootballData = new();
 
     public async Task<DetailResult> GetAsync(int id, CancellationToken ct)
@@ -36,7 +37,15 @@ public class MatchDetailService(IFootballDataMatches footballData, IEspnMatches 
         if (_cache.TryGetValue(id, out var hit) && hit.Expires > clock.GetUtcNow())
             return hit.Result;
 
-        await _gate.WaitAsync(ct);
+        var gate = _gates.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        // While someone else refreshes this match, the copy from a moment ago will do
+        if (!await gate.WaitAsync(0, ct))
+        {
+            if (hit is { Result.Outcome: DetailOutcome.Found })
+                return hit.Result;
+            await gate.WaitAsync(ct);
+        }
+
         try
         {
             // Someone else may have just fetched it
@@ -59,7 +68,7 @@ public class MatchDetailService(IFootballDataMatches footballData, IEspnMatches 
         }
         finally
         {
-            _gate.Release();
+            gate.Release();
         }
     }
 

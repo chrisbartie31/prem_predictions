@@ -21,7 +21,14 @@ public class SnapshotCache<T>(TimeProvider clock, ILogger<SnapshotCache<T>> logg
     public async Task<Snapshot<T>?> GetAsync(Func<CancellationToken, Task<IReadOnlyList<T>>> fetch, CancellationToken ct,
         TimeSpan? maxAge = null)
     {
-        await _gate.WaitAsync(ct);
+        // While someone else is fetching, the copy already held will do, unless it is too old for this caller
+        if (!await _gate.WaitAsync(0, ct))
+        {
+            if (_latest is { } held && maxAge is null)
+                return held;
+            await _gate.WaitAsync(ct);
+        }
+
         try
         {
             var now = clock.GetUtcNow();
@@ -31,10 +38,12 @@ public class SnapshotCache<T>(TimeProvider clock, ILogger<SnapshotCache<T>> logg
 
             try
             {
-                _latest = new Snapshot<T>(now.UtcDateTime, await fetch(ct));
+                // Not the caller's token: one impatient caller mustn't throw away a fetch the rest are waiting for.
+                // The HTTP clients have their own time limits.
+                _latest = new Snapshot<T>(now.UtcDateTime, await fetch(CancellationToken.None));
                 _nextFetch = now + keepFor;
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
+            catch (Exception ex)
             {
                 // An out-of-date copy is better than none
                 logger.LogError(ex, "Could not refresh {Type}", typeof(T).Name);

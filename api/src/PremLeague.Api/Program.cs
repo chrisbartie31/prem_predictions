@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.DataProtection;
+using PremLeague.Api;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.HttpOverrides;
 using PremLeague.Api.Accounts;
@@ -32,11 +33,14 @@ builder.Services.AddDbContext<LeagueDbContext>(o =>
     o.UseNpgsql(connectionString));
 
 var apiKey = builder.Configuration["FootballData:ApiKey"];
+// Without this a feed that stops answering holds requests for 100 seconds, longer than the app waits
+var feedTimeout = TimeSpan.FromSeconds(20);
 
 void UseFootballData(HttpClient client)
 {
     client.BaseAddress = new Uri("https://api.football-data.org/v4/");
     client.DefaultRequestHeaders.Add("X-Auth-Token", apiKey ?? "");
+    client.Timeout = feedTimeout;
 }
 
 builder.Services.AddHttpClient<IFixtureSource, FootballDataClient>(UseFootballData);
@@ -51,12 +55,16 @@ builder.Services.AddSingleton(PlayerPhotos.Load(builder.Configuration["PlayerPho
 builder.Services.AddHttpClient<IPlayerSource, FantasyPremierLeagueClient>(client =>
 {
     client.BaseAddress = new Uri("https://fantasy.premierleague.com/api/");
+    client.Timeout = feedTimeout;
     client.DefaultRequestHeaders.UserAgent.ParseAdd("TopCorner/1.0");
 });
 AddSnapshotCache<TableRow>(TimeSpan.FromMinutes(5));
 AddSnapshotCache<Player>(TimeSpan.FromMinutes(30));
 builder.Services.AddHttpClient<OpenFootballClient>(client =>
-    client.BaseAddress = new Uri("https://raw.githubusercontent.com/"));
+{
+    client.BaseAddress = new Uri("https://raw.githubusercontent.com/");
+    client.Timeout = feedTimeout;
+});
 builder.Services.AddScoped<IHistorySource, HistorySource>();
 AddSnapshotCache<HistoricMatch>(TimeSpan.FromDays(1)); // finished seasons don't change
 
@@ -69,6 +77,13 @@ const string signedInApp = "signed-in-app";
 builder.Services.AddCors(o => o.AddPolicy(signedInApp, p => p.AllowAnyOrigin()
     .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Authorization", "Content-Type")));
 builder.Services.AddScoped<FixtureImporter>();
+// The busiest public answers that cost real work are reused for a few seconds, so a crowd costs
+// one database read instead of one each. Signed-in requests are never cached.
+builder.Services.AddOutputCache(o =>
+{
+    o.AddPolicy(CachedAnswers.Policy, p => p.Expire(TimeSpan.FromSeconds(5)));
+    o.SizeLimit = 20 * 1024 * 1024;
+});
 builder.Services.AddMatchDetail();
 builder.Services.AddHttpClient<IEspnLeagues, EspnLeagueClient>(client =>
 {
@@ -139,6 +154,7 @@ app.UseCors();
 // Must come after CORS, or the browser's permission check is refused for having no token
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseOutputCache();
 
 // The current gameweek by default, or ?gameweek=5
 app.MapGet("/api/matches", async (int? gameweek, LeagueDbContext db, LiveScores live, CancellationToken ct) =>
@@ -152,7 +168,7 @@ app.MapGet("/api/matches", async (int? gameweek, LeagueDbContext db, LiveScores 
     await live.ApplyAsync(matches, ct);
 
     return Results.Ok(new { gameweek, matches });
-}).RequireCors(publicData);
+}).RequireCors(publicData).CacheOutput(CachedAnswers.Policy);
 
 app.MapGet("/api/table", async (SnapshotCache<TableRow> cache, IStandingsSource source, CancellationToken ct) =>
     await cache.GetAsync(source.GetTableAsync, ct) is { } table
@@ -164,7 +180,7 @@ app.MapGet("/api/players", async (SnapshotCache<Player> cache, IPlayerSource sou
     await cache.GetAsync(source.GetPlayersAsync, ct) is { } players
         ? Results.Ok(players)
         : Results.Problem("Player stats aren't available right now.", statusCode: 503))
-    .RequireCors(publicData);
+    .RequireCors(publicData).CacheOutput(CachedAnswers.Policy);
 
 app.MapHistoryEndpoints(publicData);
 
@@ -194,7 +210,7 @@ app.MapCompetitionPlayerEndpoints(publicData);
 
 // Sign-up and login: POST /api/auth/register, /api/auth/login, /api/auth/refresh
 var accounts = app.MapGroup("").RequireCors(signedInApp);
-accounts.MapGroup("/api/auth").MapIdentityApi<AppUser>();
+accounts.MapGroup("/api/auth").LimitSignUps().MapIdentityApi<AppUser>();
 accounts.MapAccountEndpoints();
 accounts.MapPlayerEndpoints();
 accounts.MapLeagueEndpoints();

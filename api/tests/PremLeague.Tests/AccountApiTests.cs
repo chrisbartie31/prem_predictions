@@ -69,7 +69,7 @@ public sealed class AccountApiTests : IAsyncLifetime
             scope.ServiceProvider.GetRequiredService<LeagueDbContext>().Database.EnsureCreated();
         _app.UseAuthentication();
         _app.UseAuthorization();
-        _app.MapGroup("/api/auth").MapIdentityApi<AppUser>();
+        _app.MapGroup("/api/auth").LimitSignUps().MapIdentityApi<AppUser>();
         _app.MapAccountEndpoints();
         _app.MapPlayerEndpoints();
         _app.MapLeagueEndpoints();
@@ -83,6 +83,22 @@ public sealed class AccountApiTests : IAsyncLifetime
         await _app.StopAsync();
         await _app.DisposeAsync();
         _connection.Dispose();
+    }
+
+    [Fact]
+    public async Task One_address_can_only_create_so_many_accounts_an_hour()
+    {
+        Task<HttpResponseMessage> SignUp(int i) =>
+            _http.PostAsJsonAsync("/api/auth/register", new { email = $"crowd{i}@example.test", password = Password });
+        for (var i = 0; i < AccountEndpoints.SignUpsPerHour; i++)
+            Assert.Equal(HttpStatusCode.OK, (await SignUp(i)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await SignUp(1000)).StatusCode);
+        // Signing in is not a sign-up
+        await Login("crowd0@example.test", Password);
+
+        _clock.Now = _clock.Now.AddHours(1);
+        Assert.Equal(HttpStatusCode.OK, (await SignUp(1001)).StatusCode);
     }
 
     // ---- helpers ----
