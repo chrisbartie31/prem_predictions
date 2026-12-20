@@ -72,6 +72,7 @@ public sealed class AccountApiTests : IAsyncLifetime
         _app.MapGroup("/api/auth").LimitSignUps().MapIdentityApi<AppUser>();
         _app.MapAccountEndpoints();
         _app.MapPlayerEndpoints();
+        _app.MapSettingsEndpoints();
         _app.MapLeagueEndpoints();
         _app.MapLastOneStandingEndpoints();
         await _app.StartAsync();
@@ -99,6 +100,55 @@ public sealed class AccountApiTests : IAsyncLifetime
 
         _clock.Now = _clock.Now.AddHours(1);
         Assert.Equal(HttpStatusCode.OK, (await SignUp(1001)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Clubs_and_alerts_are_kept_for_each_account_and_go_with_it()
+    {
+        var ann = await Register("ann@example.test", "Ann");
+        var bob = await Register("bob@example.test", "Bob");
+        async Task<JsonElement> Saved(Session who) =>
+            await (await Send(HttpMethod.Get, "/api/me/settings", who)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.False((await Saved(ann)).GetProperty("saved").GetBoolean());
+
+        var mine = new
+        {
+            teams = new[] { new { team = "Arsenal FC", league = "PL", names = new[] { "Arsenal" } } },
+            matches = new[] { new { competition = "PL", id = 7, kickoffUtc = "2026-08-22T14:00:00Z" } },
+            alerts = true,
+        };
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, "/api/me/settings", ann, mine)).StatusCode);
+
+        var saved = await Saved(ann);
+        Assert.Equal("Arsenal FC", saved.GetProperty("teams")[0].GetProperty("team").GetString());
+        Assert.Equal(7, saved.GetProperty("matches")[0].GetProperty("id").GetInt32());
+        Assert.True(saved.GetProperty("alerts").GetBoolean());
+        Assert.False((await Saved(bob)).GetProperty("saved").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await Send(HttpMethod.Delete, "/api/me", ann, new { password = Password })).StatusCode);
+        using var scope = _app.Services.CreateScope();
+        Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<LeagueDbContext>().UserSettings.CountAsync());
+    }
+
+    [Fact]
+    public async Task Invalid_settings_are_refused()
+    {
+        var ann = await Register("ann@example.test", "Ann");
+        var club = new { team = "Arsenal FC", league = "PL" };
+        object[] wrong =
+        [
+            new { },
+            new { teams = new[] { new { team = "", league = "PL" } }, matches = Array.Empty<object>() },
+            new { teams = new[] { new { team = "Arsenal FC", league = "XX" } }, matches = Array.Empty<object>() },
+            new { teams = Enumerable.Repeat(club, 31), matches = Array.Empty<object>() },
+            new { teams = Array.Empty<object>(), matches = new[] { new { competition = "PL", id = 0 } } },
+        ];
+
+        foreach (var body in wrong)
+            Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, "/api/me/settings", ann, body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync("/api/me/settings")).StatusCode);
     }
 
     // ---- helpers ----

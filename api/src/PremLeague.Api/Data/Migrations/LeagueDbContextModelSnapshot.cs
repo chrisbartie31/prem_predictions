@@ -406,6 +406,23 @@ namespace PremLeague.Api.Data.Migrations
                     b.ToTable("Predictions");
                 });
 
+            modelBuilder.Entity("PremLeague.Api.Data.UserSettings", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserSettings");
+                });
+
             modelBuilder.Entity("PremLeague.Api.Push.PushSubscription", b =>
                 {
                     b.Property<Guid>("Id")
@@ -622,6 +639,15 @@ namespace PremLeague.Api.Data.Migrations
                     b.Navigation("Match");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PremLeague.Api.Data.UserSettings", b =>
+                {
+                    b.HasOne("PremLeague.Api.Data.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("PremLeague.Api.Data.UserSettings", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PremLeague.Api.Data.League", b =>

@@ -213,6 +213,7 @@ var accounts = app.MapGroup("").RequireCors(signedInApp);
 accounts.MapGroup("/api/auth").LimitSignUps().MapIdentityApi<AppUser>();
 accounts.MapAccountEndpoints();
 accounts.MapPlayerEndpoints();
+accounts.MapSettingsEndpoints();
 accounts.MapLeagueEndpoints();
 accounts.MapLastOneStandingEndpoints();
 app.MapPushEndpoints(signedInApp);
