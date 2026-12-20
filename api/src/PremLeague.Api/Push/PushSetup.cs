@@ -14,6 +14,7 @@ public static class PushSetup
         var options = PushOptions.From(config);
         services.AddSingleton(options);
         services.AddSingleton<PushRateLimiter>();
+        services.AddSingleton<PushWake>();
         services.AddHttpClient<IPushSender, WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
         services.AddScoped<PushNotifier>();
         services.AddSingleton<IPushCompetition, PremierLeaguePush>();

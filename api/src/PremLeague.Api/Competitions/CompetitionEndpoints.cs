@@ -1,5 +1,6 @@
 using PremLeague.Api.Competitions.Espn;
 using PremLeague.Api.Football;
+using PremLeague.Api.MatchDetail;
 
 namespace PremLeague.Api.Competitions;
 
@@ -14,7 +15,8 @@ public static class CompetitionEndpoints
 
         // The current round by default, or ?round=5 or ?round=LAST_16
         competitions.MapGet("/matches", async (string code, string? round, CompetitionCache<CompetitionMatch> cache,
-            ICompetitionSource source, EspnCompetitionService espn, TimeProvider clock, CancellationToken ct) =>
+            ICompetitionSource source, EspnCompetitionService espn, TimeProvider clock, IServiceProvider services,
+            CancellationToken ct) =>
         {
             if (EspnCatalog.Find(code) is { } fromEspn)
             {
@@ -31,9 +33,13 @@ public static class CompetitionEndpoints
             if (!CompetitionList.Codes.Contains(code))
                 return Results.NotFound();
 
-            return await cache.GetAsync(code, source.GetCompetitionMatchesAsync, ct) is { } season
-                ? Results.Ok(Rounds.Pick(season.Rows, round, clock.GetUtcNow().UtcDateTime))
-                : Unavailable();
+            if (await cache.GetAsync(code, source.GetCompetitionMatchesAsync, ct) is not { } season)
+                return Unavailable();
+
+            var picked = Rounds.Pick(season.Rows, round, clock.GetUtcNow().UtcDateTime);
+            if (services.GetService<LiveScores>() is { } live)
+                picked = picked with { Matches = await live.ApplyAsync(code, picked.Matches, ct) };
+            return Results.Ok(picked);
         });
 
         competitions.MapGet("/table", async (string code, CompetitionCache<TableRow> cache,

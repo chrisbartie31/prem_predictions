@@ -3,6 +3,7 @@ using PremLeague.Api.Competitions;
 using PremLeague.Api.Competitions.Espn;
 using PremLeague.Api.Data;
 using PremLeague.Api.Football;
+using PremLeague.Api.MatchDetail;
 
 namespace PremLeague.Api.Push;
 
@@ -30,6 +31,8 @@ public class PremierLeaguePush(IConfiguration config) : IPushCompetition
         // Only matches that can matter now: not the whole season
         var from = DateTime.UtcNow.AddDays(-2);
         var rows = await db.Matches.AsNoTracking().Where(m => m.KickoffUtc >= from).ToListAsync(ct);
+        if (services.GetService<LiveScores>() is { } live)
+            await live.ApplyAsync(rows, ct);
         return rows.Select(m => new PushMatch(Code, m.Id, m.KickoffUtc, m.Status, m.HomeTeam, m.AwayTeam,
             m.HomeScore, m.AwayScore)).ToList();
     }
@@ -76,6 +79,8 @@ public class LeaguePush(string code) : IPushCompetition
             var season = await cache.GetAsync(code, source.GetCompetitionMatchesAsync, ct, maxAge);
             var from = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.AddDays(-2);
             matches = season?.Rows.Where(m => m.KickoffUtc >= from).ToList() ?? [];
+            if (services.GetService<LiveScores>() is { } live)
+                matches = await live.ApplyAsync(code, matches, ct);
         }
         return matches.Select(m => new PushMatch(code, m.Id, m.KickoffUtc, m.Status, m.HomeTeam, m.AwayTeam,
             m.HomeScore, m.AwayScore)).ToList();

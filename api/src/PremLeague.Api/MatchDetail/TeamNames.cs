@@ -18,7 +18,7 @@ public static class TeamNames
     {
         ["munchen"] = "munich", ["internazionale"] = "inter", ["koln"] = "cologne", ["wolverhampton"] = "wolves",
         ["saint"] = "st", ["germain"] = "germain", ["nottm"] = "nottingham", ["utd"] = "united", ["man"] = "manchester",
-        ["spurs"] = "tottenham", ["gladbach"] = "monchengladbach", ["borussia"] = "borussia",
+        ["spurs"] = "tottenham", ["barca"] = "barcelona", ["atleti"] = "atletico", ["gladbach"] = "monchengladbach", ["borussia"] = "borussia",
     };
 
     public static string[] Tokens(string? name)

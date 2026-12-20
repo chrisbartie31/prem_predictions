@@ -276,7 +276,7 @@ public sealed class MatchDetailTests
     }
 
     [Fact]
-    public async Task Finished_matches_are_kept_for_hours_and_live_ones_for_a_minute()
+    public async Task Finished_matches_are_kept_for_hours_and_live_ones_briefly()
     {
         var clock = new FakeClock();
         var fd = new FakeFootballData(RichMatch);
@@ -314,6 +314,23 @@ public sealed class MatchDetailTests
         var result = await service.GetAsync(501, default);
         Assert.Equal(DetailOutcome.Found, result.Outcome);
         Assert.Equal(501, result.Detail!.Id);
+    }
+
+    [Fact]
+    public async Task Lineups_are_looked_for_shortly_before_kickoff()
+    {
+        var kickoff = new DateTimeOffset(2026, 12, 13, 14, 0, 0, TimeSpan.Zero);
+        var fd = new FakeFootballData(ThinMatch.Replace("FINISHED", "TIMED"));
+        var espn = new FakeEspn(Scoreboard, Summary);
+
+        var early = await Service(fd, espn, new FakeClock { Now = kickoff.AddHours(-5) }).GetAsync(500, default);
+        Assert.Null(early.Detail!.Lineups);
+
+        var due = await Service(fd, espn, new FakeClock { Now = kickoff.AddMinutes(-50) }).GetAsync(500, default);
+        Assert.NotNull(due.Detail!.Lineups);
+        Assert.Null(due.Detail.Events);
+        Assert.Null(due.Detail.Stats);
+        Assert.Equal("TIMED", due.Detail.Status);
     }
 
     [Theory]
