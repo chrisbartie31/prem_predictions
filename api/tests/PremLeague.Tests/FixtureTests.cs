@@ -51,6 +51,71 @@ public sealed class FixtureTests : IDisposable
         Assert.Equal(2, match.HomeScore);
     }
 
+    // Imports each version of match 1 in turn and returns what ends up stored
+    private async Task<Match> ImportInTurnAsync(params Match[] versions)
+    {
+        foreach (var version in versions)
+        {
+            await new FixtureImporter(new FakeSource(version), _db).ImportAsync(default);
+            _db.ChangeTracker.Clear();
+        }
+
+        return Assert.Single(await _db.Matches.AsNoTracking().ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("TIMED", null)]
+    [InlineData("SCHEDULED", null)]
+    [InlineData("IN_PLAY", 1)]
+    [InlineData("PAUSED", 1)]
+    [InlineData("FINISHED", null)]
+    [InlineData("AWARDED", null)]
+    public async Task An_older_copy_does_not_wipe_a_result(string status, int? score)
+    {
+        var match = await ImportInTurnAsync(Fixture(1, 16, Now, "FINISHED", 2), Fixture(1, 16, Now, status, score));
+
+        Assert.Equal(("FINISHED", 2, 2), (match.Status, match.HomeScore, match.AwayScore));
+    }
+
+    [Fact]
+    public async Task A_finished_match_still_waiting_for_its_score_does_not_go_back_to_unplayed()
+    {
+        var match = await ImportInTurnAsync(Fixture(1, 16, Now, "FINISHED"), Fixture(1, 16, Now));
+
+        Assert.Equal("FINISHED", match.Status);
+    }
+
+    [Theory]
+    [InlineData("FINISHED", 3)] // a corrected score
+    [InlineData("AWARDED", 3)]
+    [InlineData("POSTPONED", null)]
+    [InlineData("CANCELLED", null)]
+    public async Task A_correction_to_a_finished_match_applies(string status, int? score)
+    {
+        var match = await ImportInTurnAsync(Fixture(1, 16, Now, "FINISHED", 2), Fixture(1, 16, Now, status, score));
+
+        Assert.Equal((status, score, score), (match.Status, match.HomeScore, match.AwayScore));
+    }
+
+    [Fact]
+    public async Task A_finished_match_given_a_later_date_is_to_be_played_again()
+    {
+        var match = await ImportInTurnAsync(
+            Fixture(1, 16, Now, "FINISHED", 2), Fixture(1, 20, Now.AddDays(30)));
+
+        Assert.Equal(("TIMED", 20, Now.AddDays(30)), (match.Status, match.Gameweek, match.KickoffUtc));
+        Assert.Null(match.HomeScore);
+    }
+
+    [Fact]
+    public async Task An_unfinished_match_takes_whatever_the_source_says()
+    {
+        var match = await ImportInTurnAsync(Fixture(1, 16, Now, "IN_PLAY", 1), Fixture(1, 16, Now.AddHours(2)));
+
+        Assert.Equal(("TIMED", Now.AddHours(2)), (match.Status, match.KickoffUtc));
+        Assert.Null(match.HomeScore);
+    }
+
     [Fact]
     public async Task Current_gameweek_is_the_next_one_to_be_played()
     {
